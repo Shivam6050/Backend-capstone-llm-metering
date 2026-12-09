@@ -130,11 +130,11 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
     // --- PDF DESIGN ---
 
     // Top Dark Header Banner Box
-    doc.rect(0, 0, 595.28, 110).fill('#18181b');
+    doc.rect(0, 0, 595.28, 110).fill('#211630');
 
     // Title / Logo Text
     doc.fillColor('#ffffff').fontSize(20).font('Helvetica-Bold').text('LLM METER', 40, 32);
-    doc.fillColor('#a1a1aa').fontSize(10).font('Helvetica').text('LLM Metering & Unified Billing Engine', 40, 58);
+    doc.fillColor('#a1a1aa').fontSize(10).font('Helvetica').text('AI usage and subscription cost tracking', 40, 58);
     doc.fillColor('#71717a').fontSize(8).font('Helvetica').text('https://backend-capstone-llm-metering.vercel.app', 40, 74);
 
     // Invoice Header Badge (Right Side)
@@ -207,7 +207,7 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
     doc.fillColor('#18181b').fontSize(9).font('Helvetica-Bold').text('$0.00', 450, yPos, { align: 'right', width: 95 });
 
     yPos += 20;
-    doc.rect(340, yPos - 5, 215, 30).fill('#18181b');
+    doc.rect(340, yPos - 5, 215, 30).fill('#211630');
     doc.fillColor('#ffffff').fontSize(10).font('Helvetica-Bold').text('TOTAL PAID:', 355, yPos + 5);
     doc.fillColor('#34d399').fontSize(12).font('Helvetica-Bold').text(totalUsdStr, 450, yPos + 4, { align: 'right', width: 95 });
 
@@ -216,13 +216,13 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
     doc.moveTo(40, footerY).lineTo(555, footerY).strokeColor('#e4e4e7').lineWidth(1).stroke();
 
     doc.fillColor('#71717a').fontSize(8).font('Helvetica').text(
-      'Thank you for using LLM Meter Engine. This invoice is electronically issued and verified.',
+      'This LLM Meter summary estimates costs from your tracked subscriptions.',
       40,
       footerY + 12,
       { align: 'center', width: 515 }
     );
     doc.fillColor('#a1a1aa').fontSize(7).font('Helvetica').text(
-      `Verification Hash: 0x${Buffer.from(invoiceNum + userId).toString('hex').slice(0, 32)} • Support: support@llmmeter.ai`,
+      `Summary reference: ${invoiceNum}`,
       40,
       footerY + 26,
       { align: 'center', width: 515 }

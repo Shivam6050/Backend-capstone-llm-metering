@@ -37,7 +37,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api|mcp|healthz|generate|usage|checkout|webhook|webhooks).*)",
+      "source": "/((?!api|mcp|healthz|generate|usage|checkout|webhook|webhooks|llm-meter[.]svg).*)",
       "destination": "/index.html"
     }
   ],

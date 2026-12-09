@@ -1,6 +1,6 @@
 import { Dialog } from './Dialog';
 import React, { useState } from 'react';
-import { Lock, Mail, User, LogIn, UserPlus, ShieldCheck, X, FileText, Shield } from 'lucide-react';
+import { Lock, Mail, User, LogIn, UserPlus, X, FileText, Shield } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -98,16 +98,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Header */}
         <div className="text-center space-y-2 pt-2">
-          <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto text-white shadow-sm">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
+          <img src="/llm-meter.svg" width={48} height={48} alt="" className="mx-auto" />
           <h2 className="text-xl font-bold text-white tracking-tight">
             {mode === 'login' ? 'Sign In to Workspace' : 'Create Account'}
           </h2>
           <p className="text-xs text-zinc-400 max-w-xs mx-auto">
             {mode === 'login'
-              ? 'Access your unified AI proxy gateway & token analytics'
-              : 'Start monitoring OpenAI, Claude, Groq, DeepSeek & Gemini'}
+              ? 'View your provider plans, token usage, and cost estimates.'
+              : 'Set up a workspace to track your AI costs and usage.'}
           </p>
         </div>
 

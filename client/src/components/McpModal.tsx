@@ -185,8 +185,8 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
             <div className="space-y-1.5 text-xs">
               {[
                 { name: 'get_llm_usage', desc: 'Queries metered tokens, quotas, burn velocity, and days to exhaustion across OpenAI, Claude, Groq, DeepSeek, Gemini.' },
-                { name: 'sync_provider_usage', desc: 'Triggers live telemetry fetch directly from upstream LLM provider APIs with user API keys.' },
-                { name: 'meter_llm_tokens', desc: 'Direct MCP tool for AI agents to automatically meter generated prompt tokens into FlyRank.' },
+                { name: 'sync_provider_usage', desc: 'Runs the provider checks supported by your connected keys.' },
+                { name: 'meter_llm_tokens', desc: 'Record agent-reported token counts against a tracked provider.' },
                 { name: 'estimate_prompt_cost', desc: 'Calculates exact USD integer micro-cents for input, cached, output, and reasoning tokens.' },
                 { name: 'list_supported_llms', desc: 'Returns all supported providers, models, context limits, and token pricing rates.' },
               ].map((t) => (

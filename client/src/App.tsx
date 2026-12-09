@@ -545,7 +545,7 @@ export function App() {
 
       <footer className="border-t border-zinc-800 px-3 sm:px-8">
         <div className="mx-auto flex max-w-[1376px] flex-wrap items-center justify-between gap-x-4 py-2 text-sm">
-          <span className="font-medium text-zinc-200">LLM Meter</span>
+          <a href="#top" className="flex min-h-11 items-center gap-2 font-medium text-zinc-200"><img src="/llm-meter.svg" width={25} height={25} alt="" /> LLM Meter</a>
           <div className="flex flex-wrap gap-x-4 text-zinc-300">
             <button className="min-h-11 hover:text-white" onClick={() => setIsApiKeyGuideOpen(true)}>API key guide</button>
             <button className="min-h-11 hover:text-white" onClick={() => setIsPrivacyOpen(true)}>Privacy</button>

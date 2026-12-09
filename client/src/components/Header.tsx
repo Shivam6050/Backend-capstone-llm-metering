@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Activity, ChevronDown, KeyRound, LogIn, LogOut, Plus, Terminal } from 'lucide-react';
+import { ChevronDown, KeyRound, LogIn, LogOut, Plus, Terminal } from 'lucide-react';
 import { CurrencySelector } from './CurrencySelector';
 import { ExportButtons } from './ExportButtons';
 
@@ -27,13 +27,13 @@ export function Header({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur-xl">
+    <header className="meter-header sticky top-0 z-40 border-b backdrop-blur-xl">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-2 ui-button ui-primary z-10">
         Skip to content
       </a>
       <nav aria-label="Main" className="mx-auto flex min-h-16 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-8">
         <a href="#top" className="flex min-h-11 shrink-0 items-center gap-2 font-semibold tracking-tight text-white">
-          <Activity className="h-8 w-8 rounded-lg bg-emerald-400/15 p-1.5 text-emerald-300" aria-hidden="true" />
+          <img src="/llm-meter.svg" width={34} height={34} alt="" />
           LLM Meter
         </a>
 

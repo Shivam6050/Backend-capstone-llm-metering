@@ -223,10 +223,10 @@ export const AddSubscriptionModal: React.FC<AddSubscriptionModalProps> = ({
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               className="w-full bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-xs text-white font-mono placeholder-zinc-600 focus:outline-none focus:border-zinc-500"
-              placeholder="sk-... or API key for live quota/balance sync"
+              placeholder="Enter a provider API key"
             />
             <p className="text-[10px] text-zinc-500 font-mono mt-1">
-              Enables live balance fetching and quota telemetry from official upstream APIs (DeepSeek, Groq, OpenRouter, OpenAI, Gemini).
+              Use an OpenAI key to import stored GPT-4o responses. Other key features vary by provider.
             </p>
           </div>
 

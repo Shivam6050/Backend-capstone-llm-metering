@@ -319,3 +319,23 @@ body:has(.app-dialog[open]) {
   .workspace-model { display: none; }
   .workspace-heading { min-height: 0; }
 }
+
+.meter-header {
+  background: #120d1ef2;
+  border-color: #3c2d54;
+}
+
+#top footer {
+  background: #120d1e;
+  border-color: #3c2d54;
+}
+
+.app-dialog > :first-child {
+  background: linear-gradient(145deg, #211730, #100c1c 70%);
+  border-color: #504166;
+  box-shadow: inset 0 1px 0 #dfc7ff23, 0 6px 0 #0a0710;
+}
+
+.app-dialog button:focus-visible, .app-dialog a:focus-visible, #top :focus-visible {
+  outline-color: #c7b6ff;
+}

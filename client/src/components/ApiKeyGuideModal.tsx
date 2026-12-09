@@ -32,8 +32,8 @@ const PROVIDER_GUIDES: ProviderGuide[] = [
       'Navigate to OpenAI Platform Console at platform.openai.com/api-keys.',
       'Sign in or register your OpenAI developer account.',
       'Click the "+ Create new secret key" button in the API keys tab.',
-      'Assign a descriptive name (e.g., "FlyRank Gateway") and copy the secret key starting with sk-.',
-      'Paste the key in LLM Meter to enable live real-time model quota telemetry.',
+      'Assign a descriptive name (e.g., "LLM Meter") and copy the secret key starting with sk-.',
+      'Save the key in LLM Meter to verify access and import stored GPT-4o responses from its project.',
     ],
     tips: 'Set hard spending limits in OpenAI Billing > Usage Limits to prevent unexpected overages.',
   },
@@ -63,9 +63,9 @@ const PROVIDER_GUIDES: ProviderGuide[] = [
       'Sign in with your Google or GitHub account.',
       'Click "Create API Key" and specify a key label.',
       'Copy your Groq API key starting with gsk_.',
-      'Paste into LLM Meter to track live remaining token capacity per minute.',
+      'Save the key in LLM Meter to check your Groq connection.',
     ],
-    tips: 'Groq provides generous free tier rate limits. FlyRank auto-syncs remaining token quotas in real time.',
+    tips: 'A connection check may show the remaining-token rate-limit header when Groq returns it.',
   },
   {
     id: 'deepseek',
@@ -79,7 +79,7 @@ const PROVIDER_GUIDES: ProviderGuide[] = [
       'Click "Create API key" and copy the secret token.',
       'Paste into LLM Meter to activate live balance monitoring.',
     ],
-    tips: 'FlyRank queries DeepSeek User Balance API to display your exact remaining USD account credit.',
+    tips: 'LLM Meter uses the DeepSeek balance API. USD balances can appear on your provider card.',
   },
   {
     id: 'gemini',
@@ -94,7 +94,7 @@ const PROVIDER_GUIDES: ProviderGuide[] = [
       'Copy the API key starting with AIzaSy.',
       'Paste into LLM Meter to synchronize model availability.',
     ],
-    tips: 'Free tier keys in Google AI Studio have per-minute quotas. FlyRank helps you avoid rate-limit errors.',
+    tips: 'LLM Meter can verify access to the Gemini model list.',
   },
   {
     id: 'openrouter',
@@ -284,7 +284,7 @@ export const ApiKeyGuideModal: React.FC<ApiKeyGuideModalProps> = ({
                   <span>Zero Third-Party Sharing</span>
                 </div>
                 <p className="text-zinc-400 text-[11px]">
-                  Your keys are exclusively used to query official upstream provider APIs for live balance & quota telemetry. LLM Meter never sells or shares your keys with third parties.
+                  Your keys are exclusively used to query official upstream provider APIs for supported provider checks or usage imports. LLM Meter never sells or shares your keys with third parties.
                 </p>
               </div>
             </div>
