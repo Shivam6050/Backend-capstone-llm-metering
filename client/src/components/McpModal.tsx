@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
 import { Cpu, X, Copy, Check, Terminal, Play, CheckCircle2, ShieldCheck, ExternalLink } from 'lucide-react';
 
@@ -87,8 +88,8 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="glass-panel border-glow-top rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-zinc-800 overflow-hidden">
+    <Dialog title="MCP server" onClose={onClose}>
+      <div className="glass-panel border-glow-top rounded-2xl max-w-2xl w-full max-h-[var(--dialog-height)] flex flex-col shadow-2xl border border-zinc-800 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4 flex-shrink-0">
           <div className="flex items-center space-x-2.5">
@@ -108,6 +109,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
           </div>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="text-zinc-500 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -115,7 +117,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Scrollable Body */}
-        <div className="overflow-y-auto px-6 py-5 space-y-6 text-xs text-zinc-300 font-mono">
+        <div className="overflow-y-auto min-h-0 px-4 sm:px-6 py-5 space-y-6 text-xs text-zinc-300 font-mono">
           {/* Server Endpoint Banner */}
           <div className="bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 flex items-center justify-between">
             <div className="space-y-0.5 truncate pr-2">
@@ -253,6 +255,6 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

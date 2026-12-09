@@ -19,12 +19,12 @@ export const CurrencySelector: React.FC<CurrencySelectorProps> = ({
   onCurrencyChange,
 }) => {
   return (
-    <div className="flex items-center space-x-1.5 bg-zinc-900/90 px-2.5 py-1 rounded border border-zinc-800 shadow-sm">
-      <Globe className="w-3.5 h-3.5 text-zinc-400" />
+    <label className="menu-action justify-between">
+      <span className="flex items-center gap-2"><Globe size={16} aria-hidden="true" /> Currency</span>
       <select
         value={currentCurrency}
         onChange={(e) => onCurrencyChange(e.target.value)}
-        className="bg-transparent text-xs font-mono font-semibold text-zinc-200 focus:outline-none cursor-pointer"
+        className="rounded bg-zinc-950 px-2 py-1 text-base text-zinc-200 cursor-pointer"
       >
         {CURRENCIES.map((c) => (
           <option key={c.code} value={c.code} className="bg-zinc-900 text-zinc-200 font-mono">
@@ -32,6 +32,6 @@ export const CurrencySelector: React.FC<CurrencySelectorProps> = ({
           </option>
         ))}
       </select>
-    </div>
+    </label>
   );
 };

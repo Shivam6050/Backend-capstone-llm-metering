@@ -9,7 +9,8 @@ export const ThreeHeroToken: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let animationFrameId = 0;
     let width = (canvas.width = canvas.parentElement?.clientWidth || 450);
     let height = (canvas.height = canvas.parentElement?.clientHeight || 450);
 
@@ -158,28 +159,32 @@ export const ThreeHeroToken: React.FC = () => {
       // Reset shadow
       ctx.shadowBlur = 0;
 
-      animationFrameId = requestAnimationFrame(render);
+      if (!motion.matches && width && height) animationFrameId = requestAnimationFrame(render);
     };
-
-    render();
 
     const handleResize = () => {
       if (!canvas.parentElement) return;
       width = canvas.width = canvas.parentElement.clientWidth;
       height = canvas.height = canvas.parentElement.clientHeight;
+      cancelAnimationFrame(animationFrameId);
+      if (width && height) render();
     };
 
-    window.addEventListener('resize', handleResize);
+    const observer = new ResizeObserver(handleResize);
+    if (canvas.parentElement) observer.observe(canvas.parentElement);
+    motion.addEventListener('change', handleResize);
+    handleResize();
 
     return () => {
       cancelAnimationFrame(animationFrameId);
-      window.removeEventListener('resize', handleResize);
+      observer.disconnect();
+      motion.removeEventListener('change', handleResize);
     };
   }, []);
 
   return (
-    <div className="w-full h-full min-h-[380px] lg:min-h-[520px] flex items-center justify-center relative">
-      <canvas ref={canvasRef} className="w-full h-full block" />
+    <div className="w-full h-full flex items-center justify-center relative">
+      <canvas aria-hidden="true" ref={canvasRef} className="w-full h-full block" />
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
 import { Lock, Mail, User, LogIn, UserPlus, ShieldCheck, X, FileText, Shield } from 'lucide-react';
 
@@ -84,11 +85,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="glass-panel border-glow-top rounded-2xl max-w-md w-full p-7 shadow-2xl space-y-5 relative overflow-hidden border border-zinc-800">
+    <Dialog title="Sign in or create an account" onClose={onClose}>
+      <div className="glass-panel border-glow-top rounded-2xl max-w-md w-full p-4 sm:p-7 shadow-2xl space-y-5 relative overflow-hidden border border-zinc-800">
         {/* Close Button */}
         <button
           onClick={onClose}
+          aria-label="Close dialog"
           className="absolute top-5 right-5 text-zinc-500 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors"
         >
           <X className="w-4 h-4" />
@@ -297,6 +299,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

@@ -1,9 +1,11 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
 import { PlusCircle, X, DollarSign, Layers, Sparkles, Key } from 'lucide-react';
 import { BrandLogo } from './BrandLogos';
 
 interface AddSubscriptionModalProps {
   isOpen: boolean;
+  initialProvider?: string;
   onClose: () => void;
   onAdded: () => void;
   onOpenApiKeyGuide?: () => void;
@@ -20,15 +22,17 @@ const PRESET_PROVIDERS = [
 
 export const AddSubscriptionModal: React.FC<AddSubscriptionModalProps> = ({
   isOpen,
+  initialProvider,
   onClose,
   onAdded,
   onOpenApiKeyGuide,
 }) => {
-  const [selectedPreset, setSelectedPreset] = useState(PRESET_PROVIDERS[0]);
+  const initialPreset = PRESET_PROVIDERS.find(({ id }) => id === initialProvider) ?? PRESET_PROVIDERS[0];
+  const [selectedPreset, setSelectedPreset] = useState(initialPreset);
   const [customName, setCustomName] = useState('');
-  const [planName, setPlanName] = useState(PRESET_PROVIDERS[0].defaultPlan);
-  const [monthlyCostUsd, setMonthlyCostUsd] = useState(PRESET_PROVIDERS[0].defaultCost);
-  const [monthlyTokenAllowance, setMonthlyTokenAllowance] = useState(PRESET_PROVIDERS[0].defaultTokens);
+  const [planName, setPlanName] = useState(initialPreset.defaultPlan);
+  const [monthlyCostUsd, setMonthlyCostUsd] = useState(initialPreset.defaultCost);
+  const [monthlyTokenAllowance, setMonthlyTokenAllowance] = useState(initialPreset.defaultTokens);
   const [apiKey, setApiKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -37,6 +41,7 @@ export const AddSubscriptionModal: React.FC<AddSubscriptionModalProps> = ({
 
   const handleSelectPreset = (preset: typeof PRESET_PROVIDERS[0]) => {
     setSelectedPreset(preset);
+    setApiKey('');
     setPlanName(preset.defaultPlan);
     setMonthlyCostUsd(preset.defaultCost);
     setMonthlyTokenAllowance(preset.defaultTokens);
@@ -78,11 +83,12 @@ export const AddSubscriptionModal: React.FC<AddSubscriptionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="glass-panel border-glow-top rounded-2xl max-w-lg w-full p-7 shadow-2xl space-y-6 relative overflow-hidden border border-zinc-800">
+    <Dialog title="Track a provider" onClose={onClose}>
+      <div className="glass-panel border-glow-top rounded-2xl max-w-lg w-full p-4 sm:p-7 shadow-2xl space-y-6 relative overflow-hidden border border-zinc-800">
         {/* Close Button */}
         <button
           onClick={onClose}
+          aria-label="Close dialog"
           className="absolute top-5 right-5 text-zinc-500 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors"
         >
           <X className="w-4 h-4" />
@@ -113,7 +119,7 @@ export const AddSubscriptionModal: React.FC<AddSubscriptionModalProps> = ({
           <label className="block text-xs font-mono font-semibold text-zinc-300 mb-2">
             Select Provider:
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {PRESET_PROVIDERS.map((preset) => (
               <button
                 type="button"
@@ -240,6 +246,6 @@ export const AddSubscriptionModal: React.FC<AddSubscriptionModalProps> = ({
           </button>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 };

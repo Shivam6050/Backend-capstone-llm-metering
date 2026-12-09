@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { AuthModal } from './components/AuthModal';
 import { ForgotPasswordModal } from './components/ForgotPasswordModal';
@@ -54,7 +54,14 @@ export function App() {
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [currentCurrency, setCurrentCurrency] = useState<string>('USD');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
+  const [resetToken, setResetToken] = useState(() =>
+    window.location.pathname === '/reset-password'
+      ? new URLSearchParams(window.location.search).get('token') || ''
+      : '',
+  );
+  const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(() => Boolean(resetToken));
+  const [providerPreset, setProviderPreset] = useState<string>();
+
   const [isAddSubOpen, setIsAddSubOpen] = useState(false);
   const [isMcpOpen, setIsMcpOpen] = useState(false);
   const [syncingSubs, setSyncingSubs] = useState(false);
@@ -65,6 +72,8 @@ export function App() {
   const [isApiKeyGuideOpen, setIsApiKeyGuideOpen] = useState(false);
 
   const [subsData, setSubsData] = useState<UserSubsData | null>(null);
+  const [subscriptionError, setSubscriptionError] = useState(false);
+  const subscriptionRequest = useRef<AbortController | null>(null);
   const [loadingSubs, setLoadingSubs] = useState(false);
   const [loadingAction, setLoadingAction] = useState(false);
   const [lastResponse, setLastResponse] = useState<{ status: number; body: any } | null>(null);
@@ -76,7 +85,6 @@ export function App() {
         const data = await res.json();
         if (res.ok && data.success) {
           setUser(data.user);
-          fetchUserSubscriptions(currentCurrency);
         } else {
           setUser(null);
         }
@@ -89,21 +97,29 @@ export function App() {
   };
 
   const fetchUserSubscriptions = async (currency: string = 'USD') => {
+    subscriptionRequest.current?.abort();
+    const request = new AbortController();
+    subscriptionRequest.current = request;
     setLoadingSubs(true);
+    setSubscriptionError(false);
     try {
-      const res = await fetch(`/api/v1/user/subscriptions?currency=${currency}&_t=${Date.now()}`, { cache: 'no-store' });
-      if (res.headers.get('content-type')?.includes('application/json')) {
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setSubsData(data.data);
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching subscriptions:', err);
+      const res = await fetch(`/api/v1/user/subscriptions?currency=${currency}`, {
+        cache: 'no-store', signal: request.signal,
+      });
+      if (!res.ok) throw new Error('Could not load subscriptions');
+      const data = await res.json();
+      if (!data.success) throw new Error('Could not load subscriptions');
+      if (!request.signal.aborted) setSubsData(data.data);
+    } catch {
+      if (!request.signal.aborted) setSubscriptionError(true);
     } finally {
-      setLoadingSubs(false);
+      if (!request.signal.aborted) setLoadingSubs(false);
     }
   };
+
+  useEffect(() => {
+    if (resetToken) window.history.replaceState(null, '', '/');
+  }, [resetToken]);
 
   useEffect(() => {
     checkSession();
@@ -113,10 +129,20 @@ export function App() {
     if (user) {
       fetchUserSubscriptions(currentCurrency);
     }
+    return () => subscriptionRequest.current?.abort();
   }, [currentCurrency, user]);
 
   const handleLogout = async () => {
-    await fetch('/api/v1/auth/logout', { method: 'POST' });
+    try {
+      const res = await fetch('/api/v1/auth/logout', { method: 'POST' });
+      if (!res.ok) throw new Error();
+    } catch {
+      setSyncToast('Could not sign out. Try again.');
+      return;
+    }
+    subscriptionRequest.current?.abort();
+    setLastResponse(null);
+    setSyncToast(null);
     setUser(null);
     setSubsData(null);
   };
@@ -178,11 +204,10 @@ export function App() {
     if (!window.confirm('Are you sure you want to remove this subscription?')) return;
     try {
       const res = await fetch(`/api/v1/user/subscriptions/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        await fetchUserSubscriptions(currentCurrency);
-      }
-    } catch (err) {
-      console.error('Delete error:', err);
+      if (!res.ok) throw new Error();
+      await fetchUserSubscriptions(currentCurrency);
+    } catch {
+      setSyncToast('Could not remove the subscription. Try again.');
     }
   };
 
@@ -195,12 +220,12 @@ export function App() {
         const data = await res.json();
         if (res.ok && data.success) {
           await fetchUserSubscriptions(currentCurrency);
-          setSyncToast(`✓ Real-time telemetry synchronized for ${data.data?.synced || 0} LLM provider(s)`);
+          setSyncToast(`Synced ${data.data?.synced || 0} providers.`);
           setTimeout(() => setSyncToast(null), 5000);
         }
       }
     } catch (err) {
-      console.error('Sync all error:', err);
+      setSyncToast('Could not sync providers. Try again.');
     } finally {
       setSyncingSubs(false);
     }
@@ -214,7 +239,7 @@ export function App() {
         const data = await res.json();
         if (res.ok && data.success) {
           await fetchUserSubscriptions(currentCurrency);
-          setSyncToast(`✓ ${data.data?.message || 'Provider telemetry synchronized'}`);
+          setSyncToast(`✓ ${data.message || 'Provider telemetry synchronized'}`);
           setTimeout(() => setSyncToast(null), 5000);
         } else {
           setSyncToast(`⚠ Sync note: ${data.message || 'Verification complete'}`);
@@ -229,44 +254,44 @@ export function App() {
     }
   };
 
+  function openProvider(providerId?: string) {
+    if (!user) {
+      setIsAuthOpen(true);
+      return;
+    }
+    setProviderPreset(providerId);
+    setIsAddSubOpen(true);
+  }
+
   return (
-    <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans relative overflow-x-hidden selection:bg-primary-container/30 selection:text-white">
+    <div id="top" className="min-h-screen bg-background text-on-surface flex flex-col font-sans relative selection:bg-primary-container/30 selection:text-white">
       {/* Navigation Header */}
       <Header
         user={user}
         currentCurrency={currentCurrency}
         onCurrencyChange={setCurrentCurrency}
         onOpenAuth={() => setIsAuthOpen(true)}
-        onOpenAddSub={() => setIsAddSubOpen(true)}
+        onOpenAddSub={() => openProvider()}
         onOpenMcp={() => setIsMcpOpen(true)}
         onOpenApiKeyGuide={() => setIsApiKeyGuideOpen(true)}
         onLogout={handleLogout}
       />
 
       {/* Main Content Canvas */}
-      <main className="flex-grow pt-16 relative overflow-hidden z-10">
+      <main id="main-content" tabIndex={-1} className="min-w-0 flex-grow scroll-mt-20">
         {!user ? (
           /* Unauthenticated Landing View with Original Content & Monochrome Titanium Theme */
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 space-y-10">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10">
             {/* Hero Section with 3D Token Wireframe */}
-            <div className="glass-panel border-glow-top rounded-2xl p-8 sm:p-12 relative overflow-hidden shadow-2xl hero-gradient border border-zinc-800">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+            <div className="glass-panel border-glow-top rounded-2xl p-5 sm:p-9 xl:p-12 relative overflow-hidden shadow-2xl hero-gradient border border-zinc-800">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 items-center">
                 <div className="space-y-6 z-20">
-                  <div className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full bg-zinc-900/90 border border-zinc-800 text-zinc-300 text-xs font-mono font-medium">
-                    <span className="flex h-2 w-2 relative">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-                    </span>
-                    <span>Production-Ready Multi-LLM Metering Architecture</span>
-                  </div>
-
                   <div className="space-y-4">
-                    <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
-                      Unified AI Billing & <br />
-                      <span className="text-zinc-400 font-medium">Token Gateway Intelligence</span>
+                    <h1 className="text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight text-white leading-tight">
+                      Track what your <span className="text-emerald-300">AI models cost.</span>
                     </h1>
                     <p className="text-sm sm:text-base text-zinc-400 leading-relaxed max-w-xl">
-                      Monitor token allowances, live remaining balances, multi-currency costs, and predictive exhaustion dates across all your LLMs in one unified dashboard.
+                      Track provider subscriptions, import usage, and see how much of your token allowance you’ve used.
                     </p>
                   </div>
 
@@ -293,15 +318,15 @@ export function App() {
                   <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
                     <button
                       onClick={() => setIsAuthOpen(true)}
-                      className="w-full sm:w-auto bg-white text-black font-mono text-xs font-semibold px-8 py-3.5 rounded hover:bg-zinc-200 transition-all duration-200 active:scale-95 text-center uppercase tracking-wider shadow-sm"
+                      className="ui-button ui-primary w-full sm:w-auto"
                     >
-                      Get Started · Create Free Account
+                      Get started
                     </button>
                   </div>
                 </div>
 
                 {/* 3D Wireframe Token */}
-                <div className="relative w-full h-[350px] lg:h-[450px] flex items-center justify-center">
+                <div className="relative hidden h-72 min-w-0 lg:flex lg:h-96 items-center justify-center overflow-hidden">
                   <ThreeHeroToken />
                 </div>
               </div>
@@ -325,7 +350,7 @@ export function App() {
                 </div>
                 <h3 className="text-sm font-bold text-white font-mono">Quota Burn Prediction</h3>
                 <p className="text-xs text-zinc-400 leading-relaxed font-mono">
-                  Smart linear regression forecasting warns you days before token depletion to prevent production rate limits and service outages.
+                  Estimate when your token allowance may run out based on recent usage.
                 </p>
               </div>
 
@@ -335,14 +360,25 @@ export function App() {
                 </div>
                 <h3 className="text-sm font-bold text-white font-mono">Multi-Currency Engine</h3>
                 <p className="text-xs text-zinc-400 leading-relaxed font-mono">
-                  Real-time ISO currency conversions across USD, EUR, GBP, JPY, CAD, AUD, and INR for global engineering and finance teams.
+                  View estimated subscription costs in USD, EUR, GBP, INR, or JPY.
                 </p>
               </div>
             </div>
           </div>
         ) : (
           /* Authenticated Dashboard */
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 space-y-8">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
+
+            <div className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Usage overview</h1>
+              <p className="text-sm text-zinc-400">Manage providers and review recorded token usage.</p>
+            </div>
+            {subscriptionError && (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200">
+                Could not load subscriptions.
+                <button type="button" className="ui-button" onClick={() => fetchUserSubscriptions(currentCurrency)}>Retry</button>
+              </div>
+            )}
 
             {/* Top Summary Metrics Banner with Real-Time ISO Currency Converter */}
             {subsData && (
@@ -388,16 +424,13 @@ export function App() {
 
                 <div className="glass-panel p-5 rounded-xl border border-zinc-800 space-y-1 relative overflow-hidden card-3d-hover">
                   <div className="flex items-center justify-between text-xs font-mono text-zinc-400">
-                    <span>Active Telemetry Status</span>
-                    <Zap className="w-4 h-4 text-emerald-400 animate-pulse" />
+                    <span>Tracked providers</span>
+                    <Layers className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                   </div>
-                  <div className="text-2xl font-extrabold text-emerald-400 font-mono tracking-tight flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span>ONLINE</span>
+                  <div className="text-2xl font-extrabold text-white font-mono tracking-tight">
+                    {subsData.subscriptions.length.toLocaleString()}
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-500">
-                    Gateway Proxy Operational
-                  </p>
+                  <p className="text-[11px] font-mono text-zinc-400">Subscriptions in this workspace</p>
                 </div>
               </div>
             )}
@@ -407,7 +440,7 @@ export function App() {
               <div className="bg-emerald-950/70 border border-emerald-500/50 text-emerald-300 px-4 py-2.5 rounded-lg font-mono text-xs flex items-center justify-between shadow-[0_0_20px_rgba(52,211,153,0.3)] animate-in fade-in duration-300">
                 <span className="flex items-center space-x-2">
                   <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
-                  <span>{syncToast}</span>
+                  <span role="status">{syncToast}</span>
                 </span>
                 <button onClick={() => setSyncToast(null)} className="text-emerald-400 hover:text-white font-bold ml-4">
                   ✕
@@ -422,7 +455,7 @@ export function App() {
 
             {/* Graphs Row */}
             {subsData && subsData.subscriptions.length > 0 && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
                 <UsageAnalyticsGraph subscriptions={subsData.subscriptions} />
                 <CostDistributionChart
                   subscriptions={subsData.subscriptions}
@@ -434,7 +467,7 @@ export function App() {
             <MeteredUsage refreshKey={subsData} onImported={() => fetchUserSubscriptions(currentCurrency)} />
 
             {/* Gateway Playground & Subscriptions Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
               {/* Secure Gateway Studio */}
               <BillableSimulator
                 onExecuteAction={handleExecuteAction}
@@ -444,10 +477,10 @@ export function App() {
 
               {/* Tracked Subscriptions List */}
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                   <h3 className="text-base font-bold text-white flex items-center space-x-2">
                     <Layers className="w-4 h-4 text-zinc-300" />
-                    <span>Tracked AI Provider Subscriptions</span>
+                    <span>Tracked providers</span>
                   </h3>
                   <div className="flex items-center space-x-2">
                     <button
@@ -461,10 +494,10 @@ export function App() {
                       title="Fetch real-time usage metrics and balances directly from upstream LLM provider APIs"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${syncingSubs ? 'animate-spin text-emerald-400' : 'text-zinc-400 group-hover:rotate-180 transition-transform duration-300'}`} />
-                      <span>{syncingSubs ? 'Syncing...' : 'Sync Real-Time'}</span>
+                      <span>{syncingSubs ? 'Syncing...' : 'Sync providers'}</span>
                     </button>
                     <button
-                      onClick={() => (user ? setIsAddSubOpen(true) : setIsAuthOpen(true))}
+                      onClick={() => openProvider()}
                       className="text-xs font-mono font-semibold text-white hover:text-zinc-300 transition-colors bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded border border-zinc-700"
                     >
                       + Track Provider
@@ -479,25 +512,25 @@ export function App() {
                     ))}
                   </div>
                 ) : subsData && subsData.subscriptions.length > 0 ? (
-                  <div className="space-y-4 max-h-[560px] overflow-y-auto pr-1">
+                  <div className="space-y-4">
                     {subsData.subscriptions.map((sub) => (
                       <div
                         key={sub.id}
                         className="glass-panel rounded-xl p-5 space-y-4 relative group transition-all duration-200 card-3d-hover border border-zinc-800"
                       >
-                        <div className="absolute top-4 right-4 flex items-center space-x-1.5">
+                        <div className="flex justify-end gap-1">
                           <button
                             onClick={() => handleSyncSingle(sub.id)}
                             disabled={singleSyncingId === sub.id}
-                            className="text-zinc-500 hover:text-emerald-400 p-1.5 rounded hover:bg-zinc-800 transition-all duration-300 active:scale-90"
-                            title="Sync live usage from upstream API"
+                            className="ui-button text-zinc-400 hover:text-emerald-400 hover:bg-zinc-800 transition-all duration-300 active:scale-90"
+                            aria-label={`Sync ${sub.providerName}`}
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${singleSyncingId === sub.id ? 'animate-spin text-emerald-400' : 'hover:rotate-180 transition-transform duration-300'}`} />
                           </button>
                           <button
                             onClick={() => handleDeleteSub(sub.id)}
-                            className="text-zinc-500 hover:text-zinc-200 p-1 rounded hover:bg-zinc-800 transition-colors"
-                            title="Remove subscription"
+                            className="ui-button text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
+                            aria-label={`Remove ${sub.providerName}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -508,8 +541,8 @@ export function App() {
                             <BrandLogo providerId={sub.providerId} className="w-5 h-5 text-white" />
                           </div>
                           <div>
-                            <div className="flex items-center space-x-2">
-                              <h4 className="text-sm font-bold text-white">{sub.providerName}</h4>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-bold text-white break-all">{sub.providerName}</h4>
                               {sub.syncStatus === 'SYNCED' ? (
                                 <span className="inline-flex items-center text-[10px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/60 px-1.5 py-0.2 rounded">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse"></span>
@@ -539,7 +572,7 @@ export function App() {
 
                         {/* Token Progress Bar */}
                         <div className="space-y-1.5">
-                          <div className="flex justify-between items-center text-xs font-medium">
+                          <div className="flex flex-wrap justify-between items-center gap-1 text-xs font-medium">
                             <span className="text-zinc-400">Tokens Metered</span>
                             <span className="text-white font-mono font-semibold">
                               {sub.tokensUsed.toLocaleString()} / {sub.monthlyTokenAllowance.toLocaleString()}
@@ -559,7 +592,7 @@ export function App() {
                             ></div>
                           </div>
 
-                          <div className="flex justify-between items-center text-[11px] font-mono pt-0.5">
+                          <div className="flex flex-wrap justify-between items-center gap-1 text-[11px] font-mono pt-0.5">
                             <span className="text-zinc-400">{sub.percentUtilized}% utilized</span>
                             <span className="text-zinc-200 font-semibold">
                               {sub.tokensRemaining.toLocaleString()} tokens remaining
@@ -580,7 +613,7 @@ export function App() {
                   <div className="glass-panel p-8 rounded-xl text-center text-zinc-400 space-y-3 border border-zinc-800">
                     <p className="text-xs font-mono">No AI subscriptions connected yet.</p>
                     <button
-                      onClick={() => (user ? setIsAddSubOpen(true) : setIsAuthOpen(true))}
+                      onClick={() => openProvider()}
                       className="inline-flex items-center space-x-1.5 bg-white text-black font-mono text-xs font-semibold px-4 py-2 rounded hover:bg-zinc-200 transition-all shadow-sm"
                     >
                       <span>+ Track Your First AI Model</span>
@@ -593,41 +626,18 @@ export function App() {
         )}
       </main>
 
-      {/* ─── Monochrome Titanium Status Footer ─────────────────────────────────────────────── */}
-      <footer className="w-full z-40 py-3.5 px-4 sm:px-8 bg-[#000000]/90 backdrop-blur-md border-t border-zinc-800 text-xs font-mono flex flex-wrap justify-between items-center gap-3">
-        <div className="text-zinc-200 font-semibold flex items-center space-x-2">
-          <span className="w-2 h-2 rounded-full bg-zinc-300 inline-block animate-pulse"></span>
-          <span>SYSTEM_STABLE // v2.0.0</span>
-        </div>
-
-        <div className="flex flex-wrap items-center space-x-4 sm:space-x-6 text-zinc-500">
-          <span>Status: <strong className="text-zinc-200">Operational</strong></span>
-          <span className="hidden sm:inline">Uptime: <strong className="text-zinc-200">99.99%</strong></span>
-          <span className="hidden md:inline">Latency: <strong className="text-zinc-200">12ms</strong></span>
-          <span>·</span>
-          <button
-            onClick={() => setIsApiKeyGuideOpen(true)}
-            className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors flex items-center space-x-1"
-          >
-            <Key className="w-3 h-3" />
-            <span>API Key & Security Guide</span>
-          </button>
-          <span>·</span>
-          <button
-            onClick={() => setIsPrivacyOpen(true)}
-            className="text-zinc-400 hover:text-white transition-colors"
-          >
-            Privacy Policy
-          </button>
-          <span>·</span>
-          <button
-            onClick={() => setIsTermsOpen(true)}
-            className="text-zinc-400 hover:text-white transition-colors"
-          >
-            Terms of Service
-          </button>
+      <footer className="border-t border-zinc-800 px-3 sm:px-8">
+        <div className="mx-auto flex max-w-[1376px] flex-wrap items-center justify-between gap-x-4 py-2 text-sm">
+          <span className="font-medium text-zinc-200">LLM Meter</span>
+          <div className="flex flex-wrap gap-x-4 text-zinc-300">
+            <button className="min-h-11 hover:text-white" onClick={() => setIsApiKeyGuideOpen(true)}>API key guide</button>
+            <button className="min-h-11 hover:text-white" onClick={() => setIsPrivacyOpen(true)}>Privacy</button>
+            <button className="min-h-11 hover:text-white" onClick={() => setIsTermsOpen(true)}>Terms</button>
+          </div>
         </div>
       </footer>
+
+      {!user && syncToast && <p role="status" className="mx-3 my-2 text-sm text-amber-200">{syncToast}</p>}
 
       {/* Modals */}
       <AuthModal
@@ -635,34 +645,38 @@ export function App() {
         onClose={() => setIsAuthOpen(false)}
         onLoginSuccess={(u) => {
           setUser(u);
-          fetchUserSubscriptions(currentCurrency);
         }}
-        onOpenForgotPassword={() => setIsForgotPasswordOpen(true)}
+        onOpenForgotPassword={() => { setIsAuthOpen(false); setIsForgotPasswordOpen(true); }}
         onOpenTerms={() => setIsTermsOpen(true)}
         onOpenPrivacy={() => setIsPrivacyOpen(true)}
       />
 
-      <ForgotPasswordModal
-        isOpen={isForgotPasswordOpen}
-        onClose={() => setIsForgotPasswordOpen(false)}
-      />
+      {isForgotPasswordOpen && (
+        <ForgotPasswordModal
+          isOpen
+          initialToken={resetToken}
+          onClose={() => { setResetToken(''); setIsForgotPasswordOpen(false); }}
+          onSignIn={() => { setResetToken(''); setIsForgotPasswordOpen(false); setIsAuthOpen(true); }}
+        />
+      )}
 
-      <AddSubscriptionModal
-        isOpen={isAddSubOpen}
+      {isAddSubOpen && <AddSubscriptionModal
+        isOpen
+        initialProvider={providerPreset}
         onClose={() => setIsAddSubOpen(false)}
         onAdded={() => fetchUserSubscriptions(currentCurrency)}
         onOpenApiKeyGuide={() => {
           setIsAddSubOpen(false);
           setIsApiKeyGuideOpen(true);
         }}
-      />
+      />}
 
       <ApiKeyGuideModal
         isOpen={isApiKeyGuideOpen}
         onClose={() => setIsApiKeyGuideOpen(false)}
         onSelectProvider={(providerId) => {
           setIsApiKeyGuideOpen(false);
-          setIsAddSubOpen(true);
+          openProvider(providerId);
         }}
         onOpenTerms={() => {
           setIsApiKeyGuideOpen(false);

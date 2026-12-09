@@ -1,15 +1,18 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
 import { KeyRound, Mail, Lock, CheckCircle2, X } from 'lucide-react';
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
+  initialToken?: string;
+  onSignIn: () => void;
   onClose: () => void;
 }
 
-export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen, onClose }) => {
-  const [step, setStep] = useState<1 | 2>(1);
+export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen, initialToken = '', onClose, onSignIn }) => {
+  const [step, setStep] = useState<1 | 2 | 3>(initialToken ? 2 : 1);
   const [email, setEmail] = useState('');
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState(initialToken);
   const [newPassword, setNewPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -74,8 +77,10 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
       }
 
       if (res.ok && data.success) {
-        alert('Password updated successfully! You can now sign in with your new password.');
-        onClose();
+        setMessage('Password updated. You can sign in with your new password.');
+        setToken('');
+        setNewPassword('');
+        setStep(3);
       } else {
         setErrorMsg(data.message || 'Password reset failed');
       }
@@ -87,18 +92,18 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="glass-panel border-glow-top rounded-2xl max-w-md w-full p-7 shadow-2xl space-y-6 relative overflow-hidden border border-zinc-800">
+    <Dialog title="Reset password" onClose={onClose}>
+      <div className="glass-panel border-glow-top rounded-2xl max-w-md w-full p-4 sm:p-7 shadow-2xl space-y-6 relative overflow-hidden border border-zinc-800">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
           <div className="flex items-center space-x-2.5">
             <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-white">
               <KeyRound className="w-4 h-4" />
             </div>
             <h2 className="text-sm font-bold text-white tracking-tight">
-              {step === 1 ? 'Reset Your Password' : 'Set New Password'}
+              {step === 1 ? 'Reset your password' : step === 2 ? 'Set a new password' : 'Password updated'}
             </h2>
           </div>
-          <button onClick={onClose} className="text-zinc-500 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors">
+          <button type="button" aria-label="Close dialog" onClick={onClose} className="text-zinc-500 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -116,7 +121,9 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
           </div>
         )}
 
-        {step === 1 ? (
+        {step === 3 ? (
+          <button type="button" className="ui-button ui-primary w-full" onClick={onSignIn}>Sign in</button>
+        ) : step === 1 ? (
           <form onSubmit={handleRequestToken} className="space-y-4">
             <div>
               <label className="block text-xs font-mono font-semibold text-zinc-300 mb-1.5">
@@ -194,6 +201,6 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
           </form>
         )}
       </div>
-    </div>
+    </Dialog>
   );
 };

@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
 import { Key, ExternalLink, Shield, Lock, FileText, CheckCircle2, AlertTriangle, X, Sparkles } from 'lucide-react';
 import { BrandLogo } from './BrandLogos';
@@ -126,8 +127,8 @@ export const ApiKeyGuideModal: React.FC<ApiKeyGuideModalProps> = ({
   const currentGuide = PROVIDER_GUIDES.find((g) => g.id === activeProviderId) || PROVIDER_GUIDES[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="glass-panel border-glow-top rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-zinc-800 relative overflow-hidden">
+    <Dialog title="API key guide" onClose={onClose}>
+      <div className="glass-panel border-glow-top rounded-2xl max-w-3xl w-full max-h-[var(--dialog-height)] flex flex-col shadow-2xl border border-zinc-800 relative overflow-hidden">
         {/* Header Bar */}
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4 flex-shrink-0 bg-zinc-950/80">
           <div className="flex items-center space-x-3">
@@ -145,6 +146,7 @@ export const ApiKeyGuideModal: React.FC<ApiKeyGuideModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="text-zinc-500 hover:text-white p-1.5 rounded hover:bg-zinc-800 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -152,13 +154,13 @@ export const ApiKeyGuideModal: React.FC<ApiKeyGuideModalProps> = ({
         </div>
 
         {/* Scrollable Main Content */}
-        <div className="overflow-y-auto px-6 py-5 space-y-6 flex-1 text-xs text-zinc-300 font-mono leading-relaxed">
+        <div className="overflow-y-auto min-h-0 px-4 sm:px-6 py-5 space-y-6 flex-1 text-xs text-zinc-300 font-mono leading-relaxed">
           {/* Provider Selection Tabs */}
           <div>
             <label className="block text-[11px] font-mono uppercase tracking-wider text-zinc-400 font-semibold mb-2">
               Select LLM Provider:
             </label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
               {PROVIDER_GUIDES.map((guide) => (
                 <button
                   key={guide.id}
@@ -317,6 +319,6 @@ export const ApiKeyGuideModal: React.FC<ApiKeyGuideModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };
