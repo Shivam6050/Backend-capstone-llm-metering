@@ -7,6 +7,8 @@ export interface UsageInput {
   outputTokens?: number;
   reasoningTokens?: number;
   provider?: string;
+  model?: string;
+  source?: string;
 }
 
 export interface CostBreakdown {
@@ -18,6 +20,8 @@ export interface CostBreakdown {
   totalMicroCents: number;
   totalCents: number;
   formattedUsd: string;
+  model: string;
+  pricingVersion: string;
 }
 
 /**
@@ -33,14 +37,21 @@ export function calculateUsageCost(usage: UsageInput): CostBreakdown {
 
   const providerCfg = (usage.provider && PROVIDERS_CONFIG[usage.provider]) || PROVIDERS_CONFIG.openai;
 
-  const rates = providerCfg ? {
+  const providerReported = usage.source === 'reported';
+  const rates = providerReported ? {
+    // Standard-tier GPT-4o text token prices in millionths of a USD per 1k tokens.
+    inputTokenMicroCents: 2500,
+    cachedInputTokenMicroCents: 1250,
+    outputTokenMicroCents: 10000,
+    reasoningTokenMicroCents: 10000,
+  } : providerCfg ? {
     inputTokenMicroCents: providerCfg.inputTokenMicroCents,
     cachedInputTokenMicroCents: providerCfg.cachedInputTokenMicroCents,
     outputTokenMicroCents: providerCfg.outputTokenMicroCents,
     reasoningTokenMicroCents: providerCfg.reasoningTokenMicroCents,
   } : PRICING_CONFIG.rates;
 
-  const apiCallCost = Math.round(apiCalls * PRICING_CONFIG.rates.apiCallMicroCents);
+  const apiCallCost = providerReported ? 0 : Math.round(apiCalls * PRICING_CONFIG.rates.apiCallMicroCents);
   const inputCost = Math.round((input / 1000) * rates.inputTokenMicroCents);
   const cachedInputCost = Math.round((cachedInput / 1000) * rates.cachedInputTokenMicroCents);
   const outputCost = Math.round((output / 1000) * rates.outputTokenMicroCents);
@@ -59,6 +70,8 @@ export function calculateUsageCost(usage: UsageInput): CostBreakdown {
     totalMicroCents,
     totalCents,
     formattedUsd,
+    model: usage.model || providerCfg.model,
+    pricingVersion: providerReported ? 'openai-gpt-4o-standard-v1' : 'capstone-simulated-v1',
   };
 }
 

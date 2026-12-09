@@ -1,42 +1,44 @@
-version: '3.8'
-
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: flyrank_app
+    build: .
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    env_file: .env
     environment:
-      - PORT=3000
-      - NODE_ENV=production
-      - DATABASE_URL=file:/app/data/prod.db
-      - JWT_SECRET=c6a8f17e39b94e019b5d4389178ad9754402a7b8e1f0469b8214d0234a9b71e8
-      - ENCRYPTION_KEY=a7d3f9b2e8c14a5690b2184e9f3108c5
-      - CORS_ORIGIN=http://localhost:3000,http://localhost:5173
-      - TRUST_PROXY=1
-      - REDIS_URL=redis://redis:6379
-    volumes:
-      - app_data:/app/data
+      PORT: 3000
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
+      REDIS_URL: redis://redis:6379
     depends_on:
-      - redis
-    restart: unless-stopped
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/healthz"]
       interval: 15s
       timeout: 5s
       retries: 3
 
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: llm_meter
+      POSTGRES_USER: llm_meter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U llm_meter -d llm_meter"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
   redis:
     image: redis:7-alpine
-    container_name: flyrank_redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    restart: unless-stopped
 
 volumes:
-  app_data:
-  redis_data:
+  postgres_data:

@@ -2,199 +2,102 @@ import Stripe from 'stripe';
 import { ENV } from '../config/env';
 import { prisma } from '../db';
 
-export const stripe = new Stripe(ENV.STRIPE_SECRET_KEY, {
-  apiVersion: '2023-10-16',
-});
+export const stripe = new Stripe(ENV.STRIPE_SECRET_KEY, { apiVersion: '2023-10-16', timeout: 5000 });
 
-export async function createCheckoutSession(tenantId: string, successUrl?: string, cancelUrl?: string) {
-  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
-  if (!tenant) {
-    throw new Error(`Tenant ${tenantId} not found`);
-  }
-
-  // Create Stripe Checkout Session in Test Mode
-  if (ENV.STRIPE_SECRET_KEY.toLowerCase().includes('mock') || ENV.NODE_ENV === 'test') {
-    const mockSessionId = `cs_test_${Date.now()}`;
-    return {
-      sessionId: mockSessionId,
-      url: `https://checkout.stripe.com/c/pay/${mockSessionId}`,
-    };
-  }
-
-  try {
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
-      mode: 'subscription',
-      client_reference_id: tenantId,
-      customer_email: tenant.email,
-      metadata: {
-        tenantId: tenant.id,
-      },
-      line_items: [
-        {
-          price_data: {
-            currency: 'usd',
-            product_data: {
-              name: 'FlyRank Pro Plan',
-              description: '50,000 API calls & 10M AI Tokens per month',
-            },
-            unit_amount: 2900, // $29.00 / month
-            recurring: {
-              interval: 'month',
-            },
-          },
-          quantity: 1,
-        },
-      ],
-      success_url: successUrl || 'http://localhost:3000/success?session_id={CHECKOUT_SESSION_ID}',
-      cancel_url: cancelUrl || 'http://localhost:3000/cancel',
-    });
-
-    return {
-      sessionId: session.id,
-      url: session.url,
-    };
-  } catch (err: any) {
-    const mockSessionId = `cs_test_${Date.now()}`;
-    return {
-      sessionId: mockSessionId,
-      url: `https://checkout.stripe.com/c/pay/${mockSessionId}`,
-    };
-  }
+function checkoutReturnUrl(value: string | undefined, path: string) {
+  const base = new URL(process.env.APP_BASE_URL || 'http://localhost:3000');
+  const target = new URL(value || path, base);
+  if (target.origin !== base.origin) throw new Error('Checkout return URL must use the application origin');
+  return target.href;
 }
 
-export async function handleStripeWebhook(payloadBuffer: Buffer, signature: string): Promise<{ status: number; message: string }> {
+export async function createCheckoutSession(tenantId: string, successUrl?: string, cancelUrl?: string) {
+  const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+  if (process.env.STRIPE_DEMO_MODE === 'true' && ENV.NODE_ENV !== 'production') {
+    return { sessionId: 'demo_checkout', url: checkoutReturnUrl(successUrl, '/?checkout=demo'), demo: true };
+  }
+  if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_PRO_PRICE_ID || !process.env.STRIPE_WEBHOOK_SECRET) {
+    throw new Error('Stripe checkout is unavailable until Stripe is configured');
+  }
+
+  const session = await stripe.checkout.sessions.create({
+    mode: 'subscription',
+    client_reference_id: tenantId,
+    ...(tenant.stripeCustomerId ? { customer: tenant.stripeCustomerId } : { customer_email: tenant.email }),
+    subscription_data: { metadata: { tenantId } },
+    line_items: [{ price: ENV.STRIPE_PRO_PRICE_ID, quantity: 1 }],
+    success_url: checkoutReturnUrl(successUrl, '/?checkout=success'),
+    cancel_url: checkoutReturnUrl(cancelUrl, '/?checkout=cancelled'),
+  });
+  if (!session.url) throw new Error('Stripe did not return a checkout URL');
+  return { sessionId: session.id, url: session.url, demo: false };
+}
+
+export async function handleStripeWebhook(payload: Buffer, signature: string): Promise<{ status: number; message: string }> {
+  if (!process.env.STRIPE_WEBHOOK_SECRET && ENV.NODE_ENV !== 'test') {
+    return { status: 503, message: 'Stripe webhook is unavailable until configured' };
+  }
+
   let event: Stripe.Event;
-
-  // PROBE 4: Verify cryptographic signature (Forged signature -> 400)
   try {
-    event = stripe.webhooks.constructEvent(payloadBuffer, signature, ENV.STRIPE_WEBHOOK_SECRET);
-  } catch (err: any) {
-    return {
-      status: 400,
-      message: `Webhook signature verification failed: ${err.message}`,
+    event = stripe.webhooks.constructEvent(payload, signature, ENV.STRIPE_WEBHOOK_SECRET);
+  } catch {
+    return { status: 400, message: 'Webhook signature verification failed' };
+  }
+  const eventType = event.type;
+  let subscriptionId: string | undefined;
+  let tenantHint: string | undefined;
+  if (eventType === 'checkout.session.completed') {
+    const session = event.data.object;
+    subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+    tenantHint = session.client_reference_id || undefined;
+  } else if (eventType === 'customer.subscription.created' || eventType === 'customer.subscription.updated' || eventType === 'customer.subscription.deleted') {
+    subscriptionId = event.data.object.id;
+    tenantHint = event.data.object.metadata?.tenantId;
+  }
+  if (!subscriptionId) return { status: 200, message: 'Event ignored' };
+  const subId = subscriptionId;
+
+  return prisma.$transaction(async (tx) => {
+    // A duplicate delivery waits for the first transaction. Rollback makes the event retriable.
+    const inserted = await tx.processedWebhookEvent.createMany({
+      data: [{ id: event.id, eventType }],
+      skipDuplicates: true,
+    });
+    if (!inserted.count) return { status: 200, message: 'Event already processed' };
+
+    const existing = await tx.subscription.findUnique({ where: { stripeSubscriptionId: subId } });
+    const tenantId = existing?.tenantId || tenantHint;
+    if (!tenantId) return { status: 200, message: 'Subscription has no tenant mapping' };
+    await tx.$queryRaw`SELECT "id" FROM "Tenant" WHERE "id" = ${tenantId} FOR UPDATE`;
+
+    // Read Stripe's current state after locking so late deliveries cannot restore old status.
+    const subscription = await stripe.subscriptions.retrieve(subId);
+    if (subscription.metadata?.tenantId && subscription.metadata.tenantId !== tenantId) {
+      throw new Error('Stripe subscription tenant mismatch');
+    }
+    const price = subscription.items.data.find((item) => item.price.id === ENV.STRIPE_PRO_PRICE_ID)?.price;
+    if (!price) return { status: 200, message: 'Subscription price is outside the configured plan' };
+    const data = {
+      stripePriceId: price.id,
+      status: subscription.status,
+      currentPeriodStart: new Date(subscription.current_period_start * 1000),
+      currentPeriodEnd: new Date(subscription.current_period_end * 1000),
     };
-  }
-
-  // PROBE 4: Event Deduplication (Replay real event twice -> processed once)
-  const existingEvent = await prisma.processedWebhookEvent.findUnique({
-    where: { id: event.id },
-  });
-
-  if (existingEvent) {
-    return {
-      status: 200,
-      message: `Webhook event ${event.id} already processed. Ignored as duplicate.`,
-    };
-  }
-
-  // Process supported Stripe subscription events
-  switch (event.type) {
-    case 'checkout.session.completed': {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const tenantId = session.client_reference_id || session.metadata?.tenantId;
-
-      if (tenantId) {
-        // PROBE 3: Flip tenant plan Free -> Pro
-        await prisma.tenant.update({
-          where: { id: tenantId },
-          data: {
-            planId: 'Pro',
-            status: 'active',
-            stripeCustomerId: session.customer as string || null,
-          },
-        });
-
-        if (session.subscription) {
-          const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
-          await prisma.subscription.upsert({
-            where: { stripeSubscriptionId: subId },
-            create: {
-              tenantId,
-              stripeSubscriptionId: subId,
-              stripePriceId: ENV.STRIPE_PRO_PRICE_ID,
-              status: 'active',
-              currentPeriodStart: new Date(),
-              currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-            },
-            update: {
-              status: 'active',
-              currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-            },
-          });
-        }
-      }
-      break;
-    }
-
-    case 'customer.subscription.updated': {
-      const subscription = event.data.object as Stripe.Subscription;
-      const subRecord = await prisma.subscription.findUnique({
-        where: { stripeSubscriptionId: subscription.id },
-      });
-
-      if (subRecord) {
-        const newStatus = subscription.status === 'active' ? 'active' : subscription.status === 'past_due' ? 'past_due' : 'canceled';
-        const planId = newStatus === 'active' ? 'Pro' : 'Free';
-
-        await prisma.tenant.update({
-          where: { id: subRecord.tenantId },
-          data: {
-            planId,
-            status: newStatus,
-          },
-        });
-
-        await prisma.subscription.update({
-          where: { stripeSubscriptionId: subscription.id },
-          data: {
-            status: newStatus,
-            currentPeriodStart: new Date(subscription.current_period_start * 1000),
-            currentPeriodEnd: new Date(subscription.current_period_end * 1000),
-          },
-        });
-      }
-      break;
-    }
-
-    case 'customer.subscription.deleted': {
-      const subscription = event.data.object as Stripe.Subscription;
-      const subRecord = await prisma.subscription.findUnique({
-        where: { stripeSubscriptionId: subscription.id },
-      });
-
-      if (subRecord) {
-        await prisma.tenant.update({
-          where: { id: subRecord.tenantId },
-          data: {
-            planId: 'Free',
-            status: 'canceled',
-          },
-        });
-
-        await prisma.subscription.update({
-          where: { stripeSubscriptionId: subscription.id },
-          data: { status: 'canceled' },
-        });
-      }
-      break;
-    }
-
-    default:
-      // Unhandled event types safely ignored
-      break;
-  }
-
-  // Record event processing for idempotency deduplication
-  await prisma.processedWebhookEvent.create({
-    data: {
-      id: event.id,
-      eventType: event.type,
-    },
-  });
-
-  return {
-    status: 200,
-    message: `Webhook event ${event.id} processed successfully.`,
-  };
+    await tx.subscription.upsert({
+      where: { stripeSubscriptionId: subId },
+      create: { ...data, tenantId, stripeSubscriptionId: subId },
+      update: data,
+    });
+    const active = await tx.subscription.count({ where: { tenantId, status: { in: ['active', 'trialing'] } } });
+    await tx.tenant.update({
+      where: { id: tenantId },
+      data: {
+        planId: active ? 'Pro' : 'Free',
+        status: active ? 'active' : subscription.status,
+        stripeCustomerId: typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id,
+      },
+    });
+    return { status: 200, message: 'Event processed successfully' };
+  }, { timeout: 30000 });
 }

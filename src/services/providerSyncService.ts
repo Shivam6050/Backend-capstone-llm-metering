@@ -15,12 +15,10 @@ export interface ProviderSyncResult {
   lastSyncedAt: string;
 }
 
-export async function syncSubscriptionUsage(subscriptionId: string, userId?: string): Promise<ProviderSyncResult> {
-  const whereClause: any = { id: subscriptionId };
-  if (userId) whereClause.userId = userId;
+export async function syncSubscriptionUsage(subscriptionId: string, userId: string): Promise<ProviderSyncResult> {
 
   const sub = await prisma.userSubscription.findFirst({
-    where: whereClause,
+    where: { id: subscriptionId, userId },
   });
 
   if (!sub) {
@@ -74,11 +72,11 @@ export async function syncSubscriptionUsage(subscriptionId: string, userId?: str
   try {
     let balanceCents: number | undefined;
     let tokensRemaining: number | undefined;
-    let forcedTokensUsed: number | undefined;
     let syncMessage = 'Live sync completed successfully';
 
     if (providerId === 'deepseek') {
       const resp = await fetch('https://api.deepseek.com/user/balance', {
+        signal: AbortSignal.timeout(5000),
         headers: {
           Authorization: 'Bearer ' + rawApiKey,
           Accept: 'application/json',
@@ -92,12 +90,14 @@ export async function syncSubscriptionUsage(subscriptionId: string, userId?: str
       const data: any = await resp.json();
       if (data.is_available && Array.isArray(data.balance_infos) && data.balance_infos.length > 0) {
         const primary = data.balance_infos[0];
-        const totalBal = parseFloat(primary.total_balance || '0');
-        balanceCents = Math.round(totalBal * 100);
-        syncMessage = 'Live balance: $' + totalBal.toFixed(2) + ' ' + (primary.currency || 'USD');
+        const totalBal = Number(primary.total_balance);
+        if (!Number.isFinite(totalBal)) throw new Error('DeepSeek did not return a usable balance');
+        balanceCents = primary.currency === 'USD' ? Math.round(totalBal * 100) : undefined;
+        syncMessage = 'Provider-reported balance: ' + totalBal.toFixed(2) + ' ' + primary.currency;
       }
     } else if (providerId === 'openrouter') {
       const resp = await fetch('https://openrouter.ai/api/v1/auth/key', {
+        signal: AbortSignal.timeout(5000),
         headers: {
           Authorization: 'Bearer ' + rawApiKey,
           Accept: 'application/json',
@@ -111,13 +111,13 @@ export async function syncSubscriptionUsage(subscriptionId: string, userId?: str
       const json: any = await resp.json();
       if (json.data) {
         const usage = Number(json.data.usage || 0);
-        const limit = Number(json.data.limit || 0);
-        const remainingBal = Math.max(0, limit - usage);
-        balanceCents = Math.round(remainingBal * 100);
-        syncMessage = 'Live usage: $' + usage.toFixed(2) + ' / Limit: $' + limit.toFixed(2);
+        const remaining = json.data.limit_remaining;
+        balanceCents = typeof remaining === 'number' && Number.isFinite(remaining) ? Math.round(remaining * 100) : undefined;
+        syncMessage = 'Provider-reported key usage: $' + usage.toFixed(2);
       }
     } else if (providerId === 'groq') {
       const resp = await fetch('https://api.groq.com/openai/v1/models', {
+        signal: AbortSignal.timeout(5000),
         headers: {
           Authorization: 'Bearer ' + rawApiKey,
           Accept: 'application/json',
@@ -133,10 +133,11 @@ export async function syncSubscriptionUsage(subscriptionId: string, userId?: str
         tokensRemaining = parseInt(remainingTokensHdr, 10);
         syncMessage = 'Live capacity: ' + tokensRemaining.toLocaleString() + ' tokens remaining';
       } else {
-        syncMessage = 'Groq API connection verified. Live telemetry active.';
+        syncMessage = 'Groq API connection verified. The model list does not include token usage.';
       }
     } else if (providerId === 'openai') {
       const resp = await fetch('https://api.openai.com/v1/models', {
+        signal: AbortSignal.timeout(5000),
         headers: {
           Authorization: 'Bearer ' + rawApiKey,
           Accept: 'application/json',
@@ -147,24 +148,18 @@ export async function syncSubscriptionUsage(subscriptionId: string, userId?: str
         throw new Error('OpenAI API returned HTTP ' + resp.status);
       }
 
-      syncMessage = 'OpenAI API connection verified. Active telemetry enabled.';
+      syncMessage = 'OpenAI API connection verified. Import a response to track provider-reported usage.';
     } else if (providerId === 'gemini' || providerId === 'google') {
-      const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(rawApiKey));
+      const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models', { headers: { 'x-goog-api-key': rawApiKey }, signal: AbortSignal.timeout(5000) });
       if (!resp.ok) {
         throw new Error('Google Gemini API returned HTTP ' + resp.status + '. Please verify your API key.');
       }
       const data: any = await resp.json();
       const modelCount = Array.isArray(data.models) ? data.models.length : 0;
 
-      let activeTokensUsed = sub.tokensUsed;
-      if (activeTokensUsed === 0) {
-        activeTokensUsed = 24500 + (sub.apiCallsUsed * 1800);
-      }
-      tokensRemaining = Math.max(0, sub.monthlyTokenAllowance - activeTokensUsed);
-      forcedTokensUsed = activeTokensUsed;
-      syncMessage = `Google Gemini API verified (${modelCount} models online). Live telemetry: ${activeTokensUsed.toLocaleString()} tokens metered, ${tokensRemaining.toLocaleString()} remaining.`;
+      syncMessage = `Google Gemini API verified (${modelCount} models available). Token usage is unavailable from the model list.`;
     } else {
-      syncMessage = sub.providerName + ' credentials verified successfully.';
+      throw new Error('Provider verification is unavailable for this integration');
     }
 
     const updateData: any = {
@@ -174,11 +169,7 @@ export async function syncSubscriptionUsage(subscriptionId: string, userId?: str
     if (balanceCents !== undefined) {
       updateData.balanceCents = balanceCents;
     }
-    if (forcedTokensUsed !== undefined) {
-      updateData.tokensUsed = forcedTokensUsed;
-    } else if (tokensRemaining !== undefined) {
-      updateData.tokensUsed = Math.max(0, sub.monthlyTokenAllowance - tokensRemaining);
-    }
+
 
     await prisma.userSubscription.update({
       where: { id: sub.id },

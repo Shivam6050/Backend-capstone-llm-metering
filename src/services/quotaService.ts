@@ -1,6 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
-import { PRICING_CONFIG, PROVIDERS_CONFIG, ProviderConfig } from '../config/pricing.config';
-import { calculateUsageCost } from './costCalculator';
+import { PROVIDERS_CONFIG } from '../config/pricing.config';
 
 export interface QuotaCheckResult {
   allowed: boolean;
@@ -56,8 +56,8 @@ export interface MultiProviderSummary {
   providers: ProviderUsageDetail[];
 }
 
-export async function getTenantMonthlyUsage(tenantId: string): Promise<QuotaCheckResult['usageSummary']> {
-  const tenant = await prisma.tenant.findUnique({
+export async function getTenantMonthlyUsage(tenantId: string, db: Prisma.TransactionClient = prisma): Promise<QuotaCheckResult['usageSummary']> {
+  const tenant = await db.tenant.findUnique({
     where: { id: tenantId },
     include: { plan: true },
   });
@@ -67,44 +67,17 @@ export async function getTenantMonthlyUsage(tenantId: string): Promise<QuotaChec
   }
 
   const now = new Date();
-  const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
-  const events = await prisma.usageEvent.findMany({
-    where: {
-      tenantId,
-      createdAt: {
-        gte: periodStart,
-        lte: periodEnd,
-      },
+  const { _sum: sums } = await db.usageEvent.aggregate({
+    where: { tenantId, createdAt: { gte: periodStart, lt: periodEnd } },
+    _sum: {
+      apiCallsCount: true, inputTokens: true, cachedInputTokens: true, outputTokens: true,
+      reasoningTokens: true, totalTokens: true, costMicroCents: true,
     },
   });
-
-  let usedApiCalls = 0;
-  let usedInputTokens = 0;
-  let usedCachedInputTokens = 0;
-  let usedOutputTokens = 0;
-  let usedReasoningTokens = 0;
-  let usedTotalTokens = 0;
-  let totalCostMicroCents = 0;
-
-  for (const event of events) {
-    usedApiCalls += event.apiCallsCount;
-    usedInputTokens += event.inputTokens;
-    usedCachedInputTokens += event.cachedInputTokens;
-    usedOutputTokens += event.outputTokens;
-    usedReasoningTokens += event.reasoningTokens;
-    usedTotalTokens += event.totalTokens;
-    totalCostMicroCents += event.costMicroCents;
-  }
-
-  const costBreakdown = calculateUsageCost({
-    apiCallsCount: usedApiCalls,
-    inputTokens: usedInputTokens,
-    cachedInputTokens: usedCachedInputTokens,
-    outputTokens: usedOutputTokens,
-    reasoningTokens: usedReasoningTokens,
-  });
+  const totalCost = sums.costMicroCents ?? 0;
 
   return {
     tenantId: tenant.id,
@@ -113,13 +86,13 @@ export async function getTenantMonthlyUsage(tenantId: string): Promise<QuotaChec
     periodStart: periodStart.toISOString(),
     periodEnd: periodEnd.toISOString(),
     used: {
-      apiCalls: usedApiCalls,
+      apiCalls: sums.apiCallsCount ?? 0,
       tokens: {
-        input: usedInputTokens,
-        cachedInput: usedCachedInputTokens,
-        output: usedOutputTokens,
-        reasoning: usedReasoningTokens,
-        total: usedTotalTokens,
+        input: sums.inputTokens ?? 0,
+        cachedInput: sums.cachedInputTokens ?? 0,
+        output: sums.outputTokens ?? 0,
+        reasoning: sums.reasoningTokens ?? 0,
+        total: sums.totalTokens ?? 0,
       },
     },
     limits: {
@@ -127,24 +100,24 @@ export async function getTenantMonthlyUsage(tenantId: string): Promise<QuotaChec
       tokens: tenant.plan.tokensLimit,
     },
     cost: {
-      totalMicroCents: totalCostMicroCents || costBreakdown.totalMicroCents,
-      totalCents: Math.round((totalCostMicroCents || costBreakdown.totalMicroCents) / 10000),
-      formattedUsd: `$${((totalCostMicroCents || costBreakdown.totalMicroCents) / 1000000).toFixed(4)}`,
+      totalMicroCents: totalCost,
+      totalCents: Math.round((totalCost) / 10000),
+      formattedUsd: `$${((totalCost) / 1000000).toFixed(4)}`,
     },
   };
 }
 
 export async function getMultiProviderUsage(tenantId: string): Promise<MultiProviderSummary> {
   const now = new Date();
-  const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
   const events = await prisma.usageEvent.findMany({
     where: {
       tenantId,
       createdAt: {
         gte: periodStart,
-        lte: periodEnd,
+        lt: periodEnd,
       },
     },
   });
@@ -215,9 +188,10 @@ export async function evaluateQuota(
     cachedInput?: number;
     output?: number;
     reasoning?: number;
-  } = {}
+  } = {},
+  db: Prisma.TransactionClient = prisma
 ): Promise<QuotaCheckResult> {
-  const usageSummary = await getTenantMonthlyUsage(tenantId);
+  const usageSummary = await getTenantMonthlyUsage(tenantId, db);
 
   if (['past_due', 'canceled', 'unpaid'].includes(usageSummary.status)) {
     return {

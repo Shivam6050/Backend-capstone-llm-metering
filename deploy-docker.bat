@@ -1,6 +1,6 @@
-﻿@echo off
+@echo off
 echo ========================================================
-echo  FlyRank AI — Docker Production Deployment
+echo  LLM Meter Docker Setup
 echo ========================================================
 echo.
 
@@ -22,15 +22,16 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo [2/3] Starting FlyRank App and Redis containers...
-docker compose up -d
+echo [2/3] Starting LLM Meter, PostgreSQL and Redis...
+docker compose up -d --wait
+if errorlevel 1 exit /b 1
 
 echo [3/3] Checking container status...
 docker compose ps
 
 echo.
 echo ========================================================
-echo  FlyRank is LIVE in Docker!
+echo  LLM Meter is running in Docker
 echo  Web UI & MCP Server: http://localhost:3000
 echo  Health Check:        http://localhost:3000/healthz
 echo  MCP Endpoint:        http://localhost:3000/mcp

@@ -1,3 +1,4 @@
+import { tenantCredentials } from './tenantCredentials';
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
@@ -6,6 +7,7 @@ describe('Security & Resilience Auditing Tests', () => {
   it('should reject invalid or malicious input payloads with HTTP 400 Bad Request', async () => {
     const res = await request(app)
       .post('/generate')
+      .set('Authorization', tenantCredentials('validation'))
       .send({
         tenantId: '', // Invalid empty tenantId
         inputTokens: -500, // Invalid negative tokens count
@@ -16,15 +18,16 @@ describe('Security & Resilience Auditing Tests', () => {
     expect(res.body.error).toBe('VALIDATION_ERROR');
   });
 
-  it('should safely resist SQL injection attempts in tenant ID and string fields', async () => {
-    const sqlInjectionString = "tenant_id' OR '1'='1'; DROP TABLE Tenant; --";
-    const res = await request(app)
-      .get('/usage')
-      .query({ tenantId: sqlInjectionString });
-
-    // Should return 404 or 400 cleanly, without crashing or executing SQL injection
-    expect([400, 404]).toContain(res.status);
-    expect(res.body.success).toBe(false);
+  it('requires authentication for tenant routes and rejects access to a different tenant', async () => {
+    expect((await request(app).get('/usage')).status).toBe(401);
+    for (const route of [
+      request(app).get('/usage').query({ tenantId: 'other-account' }),
+      request(app).post('/generate').send({ tenantId: 'other-account' }),
+      request(app).post('/checkout/session').send({ tenantId: 'other-account' }),
+    ]) {
+      const result = await route.set('Authorization', tenantCredentials('my-account'));
+      expect(result.status).toBe(403);
+    }
   });
 
   it('should include Helmet HTTP security headers on all responses', async () => {

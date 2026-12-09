@@ -1,3 +1,4 @@
+import { tenantCredentials } from './tenantCredentials';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
@@ -55,6 +56,7 @@ describe('PROBE 2: Quota Enforcement & Honest Boundary Status Codes (429 / 402)'
   it('PROBE 2A: Request at exact quota boundary (1,000 / 1,000) succeeds', async () => {
     const res = await request(app)
       .post('/generate')
+      .set('Authorization', tenantCredentials(boundaryTenantId))
       .send({
         tenantId: boundaryTenantId,
         prompt: '1000th call at exact boundary limit',
@@ -67,6 +69,7 @@ describe('PROBE 2: Quota Enforcement & Honest Boundary Status Codes (429 / 402)'
   it('PROBE 2B: Request after boundary (1,001 / 1,000) returns HTTP 429 Too Many Requests', async () => {
     const res = await request(app)
       .post('/generate')
+      .set('Authorization', tenantCredentials(boundaryTenantId))
       .send({
         tenantId: boundaryTenantId,
         prompt: '1001st call exceeding quota boundary',
@@ -81,6 +84,7 @@ describe('PROBE 2: Quota Enforcement & Honest Boundary Status Codes (429 / 402)'
   it('PROBE 2C: Request on a tenant with past_due status returns HTTP 402 Payment Required', async () => {
     const res = await request(app)
       .post('/generate')
+      .set('Authorization', tenantCredentials(lapsedTenantId))
       .send({
         tenantId: lapsedTenantId,
         prompt: 'Call on past_due subscription',
@@ -91,4 +95,17 @@ describe('PROBE 2: Quota Enforcement & Honest Boundary Status Codes (429 / 402)'
     expect(res.body.error).toBe('PAYMENT_REQUIRED');
     expect(res.body.message).toContain('past_due');
   });
+  it('admits only one of two parallel calls when one remains', async () => {
+    await prisma.usageEvent.deleteMany({
+      where: { tenantId: boundaryTenantId, apiCallsCount: 1 },
+    });
+    const send = (key: string) => request(app).post('/generate')
+      .set('Authorization', tenantCredentials(boundaryTenantId))
+      .set('Idempotency-Key', key)
+      .send({});
+
+    const responses = await Promise.all([send('quota-last-a'), send('quota-last-b')]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 429]);
+  });
+
 });

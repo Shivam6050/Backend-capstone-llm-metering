@@ -4,17 +4,15 @@
   "description": "Usage Metering & Billing Engine with idempotent tracking, quota enforcement, integer money math, Stripe integration, user auth, and multi-provider dashboard",
   "main": "dist/server.js",
   "scripts": {
-    "build:client": "npm install --prefix client --include=dev && npm run build --prefix client",
+    "build:client": "npm run build --prefix client",
     "build:server": "tsc",
-    "build": "node scripts/prepare-db.js && prisma generate && npm install --prefix client --include=dev && npm run build --prefix client && tsc",
+    "build": "prisma generate && npm run build:server && npm run build:client",
     "start": "node dist/server.js",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
-    "db:prepare": "node scripts/prepare-db.js",
-    "db:push": "node scripts/prepare-db.js && prisma db push",
-    "db:generate": "node scripts/prepare-db.js && prisma generate",
-    "postinstall": "node scripts/prepare-db.js && prisma generate && npm install --prefix client --include=dev",
+    "db:generate": "prisma generate",
     "seed": "ts-node src/scripts/seed.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:migrate": "prisma migrate deploy"
   },
   "dependencies": {
     "@prisma/client": "^5.10.2",
@@ -29,11 +27,11 @@
     "helmet": "^7.1.0",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^9.1.0",
+    "nodemailer": "^10.6.5",
     "pdfkit": "^0.20.2",
     "stripe": "^14.19.0",
     "winston": "^3.19.0",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

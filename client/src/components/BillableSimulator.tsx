@@ -50,11 +50,11 @@ export const BillableSimulator: React.FC<BillableSimulatorProps> = ({
             <Terminal className="w-4 h-4" />
           </div>
           <h3 className="text-sm font-bold text-white tracking-tight">
-            Proxy Gateway Studio
+            Usage Simulator
           </h3>
         </div>
         <span className="text-[11px] font-mono font-semibold text-zinc-300 bg-zinc-900 px-2.5 py-0.5 rounded border border-zinc-700">
-          Method 2 · Live Metering
+          Simulated token counts
         </span>
       </div>
 

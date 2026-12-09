@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { tenantCredentials } from './tenantCredentials';
+import { vi, describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import app from '../src/app';
 import { prisma } from '../src/db';
+import { stripe } from '../src/services/stripeService';
 import { ENV } from '../src/config/env';
 
 function generateStripeSignature(payload: string, secret: string = ENV.STRIPE_WEBHOOK_SECRET): string {
@@ -16,6 +18,15 @@ describe('PROBE 3 & 4: Stripe Integration, Signature Verification & Event Dedupl
   const stripeTenantId = 'tenant_stripe_test';
 
   beforeAll(async () => {
+    vi.stubEnv('STRIPE_DEMO_MODE', 'true');
+    vi.spyOn(stripe.subscriptions, 'retrieve').mockImplementation(async () => ({
+      status: 'active',
+      customer: 'cus_test_customer_123',
+      metadata: { tenantId: stripeTenantId },
+      items: { data: [{ price: { id: ENV.STRIPE_PRO_PRICE_ID } }] },
+      current_period_start: 1700000000,
+      current_period_end: 1702678400,
+    }) as any);
     await prisma.$connect();
 
     await prisma.plan.upsert({
@@ -38,6 +49,8 @@ describe('PROBE 3 & 4: Stripe Integration, Signature Verification & Event Dedupl
   });
 
   afterAll(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await prisma.processedWebhookEvent.deleteMany({});
     await prisma.tenant.delete({ where: { id: stripeTenantId } }).catch(() => {});
     await prisma.$disconnect();
@@ -105,6 +118,7 @@ describe('PROBE 3 & 4: Stripe Integration, Signature Verification & Event Dedupl
     // Verify GET /usage shows Pro limits (50,000 API calls)
     const usageRes = await request(app)
       .get('/usage')
+      .set('Authorization', tenantCredentials(stripeTenantId))
       .query({ tenantId: stripeTenantId });
 
     expect(usageRes.status).toBe(200);
@@ -126,11 +140,38 @@ describe('PROBE 3 & 4: Stripe Integration, Signature Verification & Event Dedupl
   it('PROBE 3 Supplement: Stripe Checkout Session creation endpoint returns valid session payload', async () => {
     const res = await request(app)
       .post('/checkout/session')
+      .set('Authorization', tenantCredentials(stripeTenantId))
       .send({ tenantId: stripeTenantId });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.sessionId).toBeDefined();
+    expect(res.body.demo).toBe(true);
     expect(res.body.checkoutUrl).toBeDefined();
   });
+  it('uses current Stripe state for concurrent and out-of-order events', async () => {
+    const send = (id: string, type: string) => {
+      const payload = JSON.stringify({
+        id, type,
+        data: { object: { id: 'sub_test_subscription_123', metadata: { tenantId: stripeTenantId } } },
+      });
+      return request(app).post('/webhooks/stripe')
+        .set('stripe-signature', generateStripeSignature(payload))
+        .set('Content-Type', 'application/json')
+        .send(payload);
+    };
+
+    const original = await stripe.subscriptions.retrieve('sub_test_subscription_123');
+    vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({ ...original, status: 'canceled' });
+    const responses = await Promise.all([
+      send('evt_stripe_cancelled', 'customer.subscription.deleted'),
+      send('evt_stripe_cancelled', 'customer.subscription.deleted'),
+      send('evt_stripe_older_update', 'customer.subscription.updated'),
+    ]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(await prisma.processedWebhookEvent.count({ where: { id: 'evt_stripe_cancelled' } })).toBe(1);
+    const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: stripeTenantId } });
+    expect(tenant.status).toBe('canceled');
+    expect(tenant.planId).toBe('Free');
+  });
+
 });

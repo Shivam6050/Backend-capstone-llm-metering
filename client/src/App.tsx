@@ -8,6 +8,7 @@ import { McpModal } from './components/McpModal';
 import { UsageAnalyticsGraph } from './components/UsageAnalyticsGraph';
 import { CostDistributionChart } from './components/CostDistributionChart';
 import { ExhaustionPredictorCard } from './components/ExhaustionPredictorCard';
+import { MeteredUsage } from './components/MeteredUsage';
 import { BillableSimulator } from './components/BillableSimulator';
 import { BrandLogo } from './components/BrandLogos';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
@@ -159,7 +160,8 @@ export function App() {
       }
       setLastResponse({ status: res.status, body });
       await fetchUserSubscriptions(currentCurrency);
-      setSyncToast(`✓ Proxy Gateway Request Executed (${params.provider.toUpperCase()} · ${(params.inputTokens + params.outputTokens).toLocaleString()} Tokens Metered)`);
+      if (!res.ok) return body;
+      setSyncToast(`Simulation recorded (${params.provider.toUpperCase()} · ${(params.inputTokens + params.outputTokens).toLocaleString()} Tokens Metered)`);
       setTimeout(() => setSyncToast(null), 4000);
       return body;
     } catch (err: any) {
@@ -313,7 +315,7 @@ export function App() {
                 </div>
                 <h3 className="text-sm font-bold text-white font-mono">Proxy Gateway Metering</h3>
                 <p className="text-xs text-zinc-400 leading-relaxed font-mono">
-                  Tokens are measured precisely per API request via <code className="text-zinc-200 bg-zinc-900 px-1 py-0.5 rounded border border-zinc-800">/api/v1/generate</code>. No synthetic numbers or fake sync buttons.
+                  Submit sample token counts via <code className="text-zinc-200 bg-zinc-900 px-1 py-0.5 rounded border border-zinc-800">/api/v1/generate</code>. Import a stored OpenAI response to track provider-reported usage.
                 </p>
               </div>
 
@@ -429,6 +431,8 @@ export function App() {
               </div>
             )}
 
+            <MeteredUsage refreshKey={subsData} onImported={() => fetchUserSubscriptions(currentCurrency)} />
+
             {/* Gateway Playground & Subscriptions Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Secure Gateway Studio */}
@@ -509,7 +513,7 @@ export function App() {
                               {sub.syncStatus === 'SYNCED' ? (
                                 <span className="inline-flex items-center text-[10px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/60 px-1.5 py-0.2 rounded">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse"></span>
-                                  LIVE
+                                  SYNC CHECKED
                                 </span>
                               ) : sub.hasApiKey ? (
                                 <span className="inline-flex items-center text-[10px] font-mono text-zinc-400 bg-zinc-900 border border-zinc-700 px-1.5 py-0.2 rounded">

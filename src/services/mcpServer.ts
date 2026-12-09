@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { cacheService } from './cacheService';
 import { prisma } from '../db';
 import { syncSubscriptionUsage, syncAllUserSubscriptions } from './providerSyncService';
 import { calculateUsageCost } from './costCalculator';
@@ -29,10 +31,6 @@ export const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        userId: {
-          type: 'string',
-          description: 'Optional User ID to query. If omitted, queries the first active workspace.',
-        },
         providerId: {
           type: 'string',
           description: 'Optional filter by provider (openai, claude, groq, deepseek, gemini).',
@@ -49,10 +47,6 @@ export const MCP_TOOLS = [
         subscriptionId: {
           type: 'string',
           description: 'Optional subscription ID to sync. If omitted, syncs all user subscriptions.',
-        },
-        userId: {
-          type: 'string',
-          description: 'Optional User ID.',
         },
       },
     },
@@ -83,10 +77,6 @@ export const MCP_TOOLS = [
         reasoningTokens: {
           type: 'number',
           description: 'Reasoning/thinking tokens (e.g. DeepSeek-R1 / OpenAI o1).',
-        },
-        userId: {
-          type: 'string',
-          description: 'Optional User ID.',
         },
       },
     },
@@ -162,8 +152,13 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
       case 'tools/call': {
         const { name, arguments: args = {} } = req.params || {};
 
+        const privateTool = ['get_llm_usage', 'sync_provider_usage', 'meter_llm_tokens'].includes(name);
+        if (privateTool && !defaultUserId) {
+          return { jsonrpc: '2.0', id, error: { code: -32001, message: 'Authentication required' } };
+        }
+
         if (name === 'get_llm_usage') {
-          const userId = args.userId || defaultUserId;
+          const userId = defaultUserId!;
           const whereClause: any = {};
           if (userId) whereClause.userId = userId;
           if (args.providerId) whereClause.providerId = args.providerId.toLowerCase();
@@ -211,7 +206,7 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
         }
 
         if (name === 'sync_provider_usage') {
-          const userId = args.userId || defaultUserId;
+          const userId = defaultUserId!;
           if (args.subscriptionId) {
             const syncRes = await syncSubscriptionUsage(args.subscriptionId, userId);
             return {
@@ -242,16 +237,18 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
         }
 
         if (name === 'meter_llm_tokens') {
-          const {
-            providerId,
-            inputTokens = 0,
-            cachedInputTokens = 0,
-            outputTokens = 0,
-            reasoningTokens = 0,
-          } = args;
+          const count = z.number().int().min(0).max(10_000_000).default(0);
+          const parsed = z.object({
+            providerId: z.string().min(1), inputTokens: count, cachedInputTokens: count,
+            outputTokens: count, reasoningTokens: count,
+          }).safeParse(args);
+          if (!parsed.success) {
+            return { jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid token counts or provider' } };
+          }
+          const { providerId, inputTokens, cachedInputTokens, outputTokens, reasoningTokens } = parsed.data;
 
           const totalTokens = inputTokens + cachedInputTokens + outputTokens + reasoningTokens;
-          const userId = args.userId || defaultUserId;
+          const userId = defaultUserId!;
 
           let updatedSub = null;
           if (userId) {
@@ -263,10 +260,11 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
               updatedSub = await prisma.userSubscription.update({
                 where: { id: sub.id },
                 data: {
-                  tokensUsed: sub.tokensUsed + totalTokens,
-                  apiCallsUsed: sub.apiCallsUsed + 1,
+                  tokensUsed: { increment: totalTokens },
+                  apiCallsUsed: { increment: 1 },
                 },
               });
+              cacheService.delPattern(`user_subs_${userId}`);
             }
           }
 

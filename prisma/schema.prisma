@@ -6,7 +6,6 @@ generator client {
 datasource db {
   provider = "postgresql"
   url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -99,6 +98,10 @@ model UsageEvent {
   totalTokens       Int      @default(0)
   costMicroCents    Int      @default(0)
   idempotencyKey    String?
+  source            String   @default("legacy")
+  model             String?
+  pricingVersion    String?
+  providerRequestId String?
   createdAt         DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

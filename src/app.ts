@@ -6,6 +6,7 @@ import { securityHeaders, globalRateLimiter, extractTenantId } from './middlewar
 import { httpsRedirect } from './middleware/httpsRedirect';
 import { errorHandler } from './middleware/errorHandler';
 import { billableRouter } from './routes/billable';
+import { usageEventsRouter } from './routes/usageEvents';
 import { usageRouter } from './routes/usage';
 import { checkoutRouter } from './routes/checkout';
 import { webhookRouter } from './routes/webhook';
@@ -34,25 +35,23 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow server-to-server requests, Vercel deployments, wildcard, and configured origins
-      if (
-        !origin ||
-        !process.env.CORS_ORIGIN ||
-        process.env.CORS_ORIGIN === '*' ||
-        CORS_ORIGIN.includes(origin) ||
-        origin.endsWith('.vercel.app') ||
-        Boolean(process.env.VERCEL)
-      ) {
-        callback(null, true);
-      } else {
-        callback(null, true);
-      }
+      callback(null, !origin || CORS_ORIGIN.includes(origin));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Idempotency-Key', 'X-Tenant-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Tenant-Id'],
   })
 );
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin) {
+    const requestOrigin = `${req.protocol}://${req.get('host')}`;
+    if (origin !== requestOrigin && !CORS_ORIGIN.includes(origin)) {
+      return res.status(403).json({ success: false, error: 'ORIGIN_NOT_ALLOWED' });
+    }
+  }
+  next();
+});
 app.use(globalRateLimiter);
 
 // 2. Stripe Webhook (MUST be mounted BEFORE express.json to preserve raw Buffer)
@@ -79,6 +78,7 @@ app.use('/mcp', mcpRouter);
 app.use('/api/v1/mcp', mcpRouter);
 app.use(billableRouter);
 app.use(usageRouter);
+app.use(usageEventsRouter);
 app.use(checkoutRouter);
 
 // 7. Static Client Assets (React SPA)

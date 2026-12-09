@@ -7,7 +7,7 @@ const webhookRouter = Router();
 webhookRouter.post(
   '/webhooks/stripe',
   express.raw({ type: 'application/json' }),
-  async (req: Request, res: Response) => {
+  async (req: Request, res: Response, next) => {
     const signature = req.headers['stripe-signature'] as string;
 
     if (!signature) {
@@ -19,12 +19,16 @@ webhookRouter.post(
     }
 
     const payloadBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body));
-    const result = await handleStripeWebhook(payloadBuffer, signature);
+    try {
+      const result = await handleStripeWebhook(payloadBuffer, signature);
 
-    return res.status(result.status).json({
-      success: result.status === 200,
-      message: result.message,
-    });
+      return res.status(result.status).json({
+        success: result.status === 200,
+        message: result.message,
+      });
+    } catch (error) {
+      return next(error);
+    }
   }
 );
 

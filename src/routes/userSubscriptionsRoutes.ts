@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
-import { prisma, ensureDbInitialized } from '../db';
+import { prisma } from '../db';
 import { cacheService } from '../services/cacheService';
 import { requireUserAuth, UserAuthenticatedRequest } from '../middleware/authMiddleware';
 import { validateRequest } from '../middleware/validate';
@@ -24,7 +24,6 @@ const addSubscriptionSchema = z.object({
 // GET /api/v1/user/subscriptions (supports ?currency=USD|EUR|GBP|INR|JPY)
 userSubscriptionsRouter.get('/', requireUserAuth, async (req: UserAuthenticatedRequest, res: Response) => {
   try {
-    await ensureDbInitialized();
     const userId = req.user!.userId;
     const currency = ((req.query.currency as string) || 'USD').toUpperCase() as CurrencyCode;
     const cacheKey = `user_subs_${userId}_${currency}`;
@@ -155,7 +154,7 @@ userSubscriptionsRouter.post('/', requireUserAuth, validateRequest(addSubscripti
     return res.status(201).json({
       success: true,
       message: 'Subscription added successfully',
-      subscription,
+      subscription: { id: subscription.id, providerId: subscription.providerId },
       apiKeyEncrypted: !!encryptedApiKey,
     });
   } catch (err: any) {

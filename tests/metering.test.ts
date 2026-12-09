@@ -1,3 +1,4 @@
+import { tenantCredentials } from './tenantCredentials';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
@@ -39,6 +40,7 @@ describe('PROBE 1: Idempotent Metering & Duplicate Event Prevention', () => {
     // First API call with idempotency key
     const res1 = await request(app)
       .post('/generate')
+      .set('Authorization', tenantCredentials(testTenantId))
       .set('Idempotency-Key', idempotencyKey)
       .send({
         tenantId: testTenantId,
@@ -60,6 +62,7 @@ describe('PROBE 1: Idempotent Metering & Duplicate Event Prevention', () => {
     // Second API call with EXACT SAME idempotency key (retried request)
     const res2 = await request(app)
       .post('/generate')
+      .set('Authorization', tenantCredentials(testTenantId))
       .set('Idempotency-Key', idempotencyKey)
       .send({
         tenantId: testTenantId,
@@ -77,4 +80,18 @@ describe('PROBE 1: Idempotent Metering & Duplicate Event Prevention', () => {
     const finalEvents = await prisma.usageEvent.findMany({ where: { tenantId: testTenantId } });
     expect(finalEvents.length).toBe(1);
   });
+  it('records one usage event under simultaneous retries and rejects changed payloads', async () => {
+    const send = (inputTokens: number) => request(app)
+      .post('/generate')
+      .set('Authorization', tenantCredentials(testTenantId))
+      .set('Idempotency-Key', 'parallel-test')
+      .send({ inputTokens });
+
+    const responses = await Promise.all([send(25), send(25), send(25)]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(new Set(responses.map(({ body }) => body.data.usageEventId)).size).toBe(1);
+    expect(await prisma.usageEvent.count({ where: { tenantId: testTenantId, idempotencyKey: 'parallel-test' } })).toBe(1);
+    expect((await send(26)).status).toBe(409);
+  });
+
 });

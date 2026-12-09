@@ -3,9 +3,12 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../db';
 import { ENV } from '../config/env';
 
-const JWT_SECRET: string = process.env.JWT_SECRET || 'flyrank_default_jwt_secret_key_change_in_production_2026';
-if (!process.env.JWT_SECRET) {
-  console.warn('[authService] WARNING: JWT_SECRET environment variable is not set. Using default fallback key.');
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('JWT_SECRET must contain at least 32 characters');
+  }
+  return secret;
 }
 const JWT_EXPIRES_IN = '7d';
 
@@ -24,13 +27,17 @@ export async function comparePassword(password: string, hash: string): Promise<b
 }
 
 export function generateToken(payload: UserPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN });
 }
 
 export function verifyToken(token: string): UserPayload | null {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as UserPayload;
-    return decoded;
+    const payload = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
+    if (typeof payload !== 'string' && typeof payload.userId === 'string'
+      && typeof payload.name === 'string' && typeof payload.email === 'string') {
+      return { userId: payload.userId, name: payload.name, email: payload.email };
+    }
+    return null;
   } catch (err) {
     return null;
   }
@@ -70,44 +77,6 @@ export async function loginUser(email: string, passwordPlain: string) {
     const error: any = new Error('Incorrect password. Please check your password and try again.');
     error.code = 'INCORRECT_PASSWORD';
     throw error;
-  }
-
-  return user;
-}
-
-export async function loginOrRegisterWithGoogle(credentialToken?: string, googleEmail?: string, googleName?: string) {
-  let email = googleEmail;
-  let name = googleName;
-
-  if (credentialToken) {
-    try {
-      const decoded: any = jwt.decode(credentialToken);
-      if (decoded && decoded.email) {
-        email = decoded.email;
-        name = decoded.name || decoded.given_name || email?.split('@')[0];
-      }
-    } catch {
-      // Fallback to params
-    }
-  }
-
-  if (!email) {
-    throw new Error('Google Authentication failed: Could not retrieve email address.');
-  }
-
-  const cleanEmail = email.toLowerCase().trim();
-  let user = await prisma.user.findUnique({ where: { email: cleanEmail } });
-
-  if (!user) {
-    const randomPassword = `google_oauth_${Date.now()}_${Math.random().toString(36).substring(2)}`;
-    const passwordHash = await hashPassword(randomPassword);
-    user = await prisma.user.create({
-      data: {
-        name: name || cleanEmail.split('@')[0],
-        email: cleanEmail,
-        passwordHash,
-      },
-    });
   }
 
   return user;

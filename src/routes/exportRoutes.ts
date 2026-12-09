@@ -1,14 +1,34 @@
 import { Router, Response } from 'express';
 import PDFDocument from 'pdfkit';
-import { prisma, ensureDbInitialized } from '../db';
+import { prisma } from '../db';
 import { requireUserAuth, UserAuthenticatedRequest } from '../middleware/authMiddleware';
 
 const exportRouter = Router();
 
+// Separate event export keeps provenance and estimates alongside each record.
+exportRouter.get('/usage-events.csv', requireUserAuth, async (req: UserAuthenticatedRequest, res, next) => {
+  try {
+    const events = await prisma.usageEvent.findMany({
+      where: { tenantId: req.user!.userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+    });
+    const rows = ['time_utc,provider,model,source,tokens,estimated_usd,pricing_version'];
+    for (const event of events) {
+      rows.push([
+        event.createdAt.toISOString(), event.provider, event.model ?? '', event.source,
+        event.totalTokens, (event.costMicroCents / 1_000_000).toFixed(6), event.pricingVersion ?? '',
+      ].join(','));
+    }
+    res.attachment('llm-meter-usage-events.csv').type('text/csv').send(rows.join('\n') + '\n');
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Export CSV Report
 exportRouter.get('/csv', requireUserAuth, async (req: UserAuthenticatedRequest, res: Response) => {
   try {
-    await ensureDbInitialized();
     const userId = req.user!.userId;
     const subscriptions = await prisma.userSubscription.findMany({
       where: { userId },
@@ -53,7 +73,6 @@ exportRouter.get('/csv', requireUserAuth, async (req: UserAuthenticatedRequest, 
 // Export Formatted Invoice PDF
 exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedRequest, res: Response) => {
   try {
-    await ensureDbInitialized();
     const userId = req.user!.userId;
     const format = req.query.format as string;
     const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -90,7 +109,7 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
           subtotalUsd: totalUsdStr,
           taxUsd: '$0.00',
           totalUsd: totalUsdStr,
-          paymentStatus: 'PAID',
+          paymentStatus: 'ESTIMATE',
         },
       });
     }
@@ -119,8 +138,8 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
     doc.fillColor('#71717a').fontSize(8).font('Helvetica').text('https://backend-capstone-llm-metering.vercel.app', 40, 74);
 
     // Invoice Header Badge (Right Side)
-    doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold').text('INVOICE', 400, 32, { align: 'right' });
-    doc.fillColor('#34d399').fontSize(10).font('Helvetica-Bold').text('STATUS: PAID', 400, 60, { align: 'right' });
+    doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold').text('COST SUMMARY', 350, 32, { align: 'right' });
+    doc.fillColor('#34d399').fontSize(10).font('Helvetica-Bold').text('ESTIMATED COSTS', 400, 60, { align: 'right' });
     doc.fillColor('#a1a1aa').fontSize(9).font('Helvetica').text(`# ${invoiceNum}`, 400, 76, { align: 'right' });
 
     // Details Grid (Invoice Meta + Bill To)
@@ -135,7 +154,7 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
     // Invoice Meta Box (Right Column)
     doc.fillColor('#71717a').fontSize(9).font('Helvetica-Bold').text('INVOICE DETAILS:', 350, yPos);
     doc.fillColor('#52525b').fontSize(9).font('Helvetica').text(`Invoice Date: ${dateStr}`, 350, yPos + 14);
-    doc.fillColor('#52525b').fontSize(9).font('Helvetica').text(`Payment Method: Stripe / Credit Card`, 350, yPos + 28);
+    doc.fillColor('#52525b').fontSize(9).font('Helvetica').text(`Source: Tracked subscription costs`, 350, yPos + 28);
     doc.fillColor('#52525b').fontSize(9).font('Helvetica').text(`Currency: USD ($)`, 350, yPos + 42);
 
     // Divider Line

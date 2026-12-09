@@ -1,34 +1,21 @@
-# ── Stage 1: Build Frontend ─────────────────────────
-FROM node:20-alpine AS client-builder
+FROM node:22-alpine AS client-builder
 WORKDIR /app/client
 COPY client/package*.json ./
 RUN npm ci
 COPY client/ ./
 RUN npm run build
 
-# ── Stage 2: Build Backend & Production Runner ──────
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
-
-# Copy root dependencies and prisma schema
+RUN apk add --no-cache openssl
 COPY package*.json ./
-COPY prisma ./prisma/
+COPY prisma/ ./prisma/
 RUN npm ci
-
-# Copy backend source code
-COPY . .
-
-# Copy compiled frontend from client-builder into client/dist
+COPY tsconfig.json ./
+COPY src/ ./src/
 COPY --from=client-builder /app/client/dist ./client/dist
+RUN npm run db:generate && npm run build:server
 
-# Generate Prisma client and compile backend TypeScript
-RUN npx prisma generate
-RUN npm run build:server
-
-# Ensure data directory exists for persistent SQLite database
-RUN mkdir -p /app/data
-
+USER node
 EXPOSE 3000
-
-ENV NODE_ENV=production
-CMD ["sh", "-c", "npx prisma db push && node dist/server.js"]
+CMD ["sh", "-c", "npm run db:migrate && npm start"]

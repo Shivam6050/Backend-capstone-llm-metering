@@ -34,7 +34,7 @@ const ENV_RULES: EnvRule[] = [
     key: 'DATABASE_URL',
     required: true,
     insecureDefaults: [],
-    description: 'Database connection string (PostgreSQL in production, SQLite for local dev)',
+    description: 'Database connection string (PostgreSQL)',
   },
   {
     key: 'NODE_ENV',
@@ -44,13 +44,13 @@ const ENV_RULES: EnvRule[] = [
   },
   {
     key: 'ENCRYPTION_KEY',
-    required: false,
-    minLength: 32,
+    required: true,
+    minLength: 64,
     insecureDefaults: [
       '12345678901234567890123456789012',
       'changeme_32_byte_encryption_key',
     ],
-    description: 'AES-256-GCM encryption key for provider credentials (32 chars)',
+    description: 'AES-256-GCM encryption key for provider credentials (64 hex characters)',
   },
 ];
 
@@ -58,12 +58,12 @@ const PRODUCTION_REQUIRED_RULES: EnvRule[] = [
   {
     key: 'ENCRYPTION_KEY',
     required: true,
-    minLength: 32,
+    minLength: 64,
     insecureDefaults: [
       '12345678901234567890123456789012',
       'changeme_32_byte_encryption_key',
     ],
-    description: 'AES-256-GCM encryption key for provider credentials (32 chars)',
+    description: 'AES-256-GCM encryption key for provider credentials (64 hex characters)',
   },
   {
     key: 'EMAIL_HOST',

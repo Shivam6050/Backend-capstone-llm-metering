@@ -1,8 +1,8 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { prisma, ensureDbInitialized } from '../db';
-import { createUser, loginUser, loginOrRegisterWithGoogle, generateToken, hashPassword } from '../services/authService';
+import { prisma } from '../db';
+import { createUser, loginUser, generateToken, hashPassword } from '../services/authService';
 import { validateRequest } from '../middleware/validate';
 import { sendPasswordResetEmail } from '../services/emailService';
 import { requireUserAuth, UserAuthenticatedRequest } from '../middleware/authMiddleware';
@@ -47,7 +47,6 @@ const COOKIE_OPTIONS = {
 // Sign Up
 authRouter.post('/signup', validateRequest(signupSchema), async (req: UserAuthenticatedRequest, res: Response) => {
   try {
-    await ensureDbInitialized();
     const { name, email, password } = req.body;
     const user = await createUser(name, email, password);
     const tokenPayload = { userId: user.id, name: user.name, email: user.email };
@@ -69,7 +68,7 @@ authRouter.post('/signup', validateRequest(signupSchema), async (req: UserAuthen
     const errCode = err.code || 'SIGNUP_FAILED';
     let msg = err.message || 'Signup failed';
     if (err.code === 'P2021' || err.code === 'P1001' || err.code === 'P1003') {
-      msg = 'Database tables not initialized. Please run prisma db push or check DATABASE_URL.';
+      msg = 'Database tables not initialized. Please run npm run db:migrate or check DATABASE_URL.';
     }
     return res.status(400).json({
       success: false,
@@ -82,7 +81,6 @@ authRouter.post('/signup', validateRequest(signupSchema), async (req: UserAuthen
 // Login
 authRouter.post('/login', validateRequest(loginSchema), async (req: UserAuthenticatedRequest, res: Response) => {
   try {
-    await ensureDbInitialized();
     const { email, password } = req.body;
     const user = await loginUser(email, password);
     const tokenPayload = { userId: user.id, name: user.name, email: user.email };
@@ -105,7 +103,7 @@ authRouter.post('/login', validateRequest(loginSchema), async (req: UserAuthenti
     const statusCode = errCode === 'USER_NOT_FOUND' ? 404 : 401;
     let msg = err.message || 'Login failed';
     if (err.code === 'P2021' || err.code === 'P1001' || err.code === 'P1003') {
-      msg = 'Database tables not initialized. Please run prisma db push or check DATABASE_URL.';
+      msg = 'Database tables not initialized. Please run npm run db:migrate or check DATABASE_URL.';
     }
     return res.status(statusCode).json({
       success: false,
@@ -116,34 +114,8 @@ authRouter.post('/login', validateRequest(loginSchema), async (req: UserAuthenti
 });
 
 // Google Sign-In / Sign-Up Endpoint
-authRouter.post('/google', async (req: UserAuthenticatedRequest, res: Response) => {
-  try {
-    await ensureDbInitialized();
-    const { credential, email, name } = req.body;
-
-    const user = await loginOrRegisterWithGoogle(credential, email, name);
-    const tokenPayload = { userId: user.id, name: user.name, email: user.email };
-    const token = generateToken(tokenPayload);
-
-    res.cookie('token', token, COOKIE_OPTIONS);
-
-    return res.status(200).json({
-      success: true,
-      message: 'Signed in with Google successfully',
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      },
-      token,
-    });
-  } catch (err: any) {
-    return res.status(400).json({
-      success: false,
-      error: 'GOOGLE_AUTH_FAILED',
-      message: err.message || 'Google sign-in failed',
-    });
-  }
+authRouter.post('/google', (_req, res) => {
+  res.status(503).json({ success: false, message: 'Use email and password to sign in.' });
 });
 
 // Forgot Password
@@ -256,7 +228,7 @@ authRouter.get('/me', requireUserAuth, (req: UserAuthenticatedRequest, res: Resp
 // Permanently deletes the user's account and ALL associated data.
 // Requires the user to be authenticated and confirm their password.
 const deleteAccountSchema = z.object({
-  password: z.string().min(1, 'Password is required to confirm account deletion'),
+  body: z.object({ password: z.string().min(1, 'Password is required to confirm account deletion') }),
 });
 
 authRouter.delete('/account', requireUserAuth, validateRequest(deleteAccountSchema), async (req: UserAuthenticatedRequest, res: Response) => {

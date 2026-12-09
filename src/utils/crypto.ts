@@ -1,6 +1,12 @@
 import crypto from 'crypto';
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || '12345678901234567890123456789012'; // 32 bytes key
+function getEncryptionKey(): Buffer {
+  const secret = process.env.ENCRYPTION_KEY;
+  if (!secret || !/^[a-f0-9]{64}$/i.test(secret) || new Set(secret).size < 8) {
+    throw new Error('ENCRYPTION_KEY must be a random 32-byte key encoded as hex');
+  }
+  return Buffer.from(secret, 'hex');
+}
 const ALGORITHM = 'aes-256-gcm';
 
 export interface EncryptedData {
@@ -11,7 +17,7 @@ export interface EncryptedData {
 
 export function encryptString(text: string): string {
   const iv = crypto.randomBytes(12);
-  const key = Buffer.from(ENCRYPTION_KEY.padEnd(32, '0').slice(0, 32));
+  const key = getEncryptionKey();
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
 
   let encrypted = cipher.update(text, 'utf8', 'hex');
@@ -29,7 +35,7 @@ export function decryptString(encryptedPayload: string): string {
     const [ivHex, authTagHex, ciphertextHex] = parts;
     const iv = Buffer.from(ivHex, 'hex');
     const authTag = Buffer.from(authTagHex, 'hex');
-    const key = Buffer.from(ENCRYPTION_KEY.padEnd(32, '0').slice(0, 32));
+    const key = getEncryptionKey();
 
     const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
     decipher.setAuthTag(authTag);

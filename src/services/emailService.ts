@@ -14,14 +14,14 @@
  * In development (EMAIL_HOST not set): logs reset token to console only. No email sent.
  */
 
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 
 const isEmailConfigured =
   !!process.env.EMAIL_HOST &&
   !!process.env.EMAIL_USER &&
   !!process.env.EMAIL_PASS;
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
 if (isEmailConfigured) {
   transporter = nodemailer.createTransport({
@@ -46,7 +46,7 @@ if (isEmailConfigured) {
     }
   });
 } else {
-  console.log('[Email] No SMTP credentials set — emails will be logged to console only (development mode).');
+  console.log('[Email] SMTP credentials are not configured.');
 }
 
 const FROM_ADDRESS = process.env.EMAIL_FROM || 'FlyRank AI <no-reply@flyrank.ai>';
@@ -62,12 +62,13 @@ export async function sendPasswordResetEmail(params: SendPasswordResetEmailParam
   const { toEmail, toName, resetToken } = params;
   const resetUrl = `${APP_BASE_URL}/reset-password?token=${resetToken}`;
 
+  const safeName = toName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const subject = 'Reset Your FlyRank AI Password';
   const htmlBody = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #0f172a; color: #e2e8f0; border-radius: 12px;">
       <h2 style="color: #6366f1; font-size: 20px; margin-bottom: 8px;">🔐 Password Reset Request</h2>
       <p style="color: #94a3b8; font-size: 14px; margin-bottom: 24px;">
-        Hi <strong style="color: #e2e8f0;">${toName}</strong>, we received a request to reset your FlyRank AI account password.
+        Hi <strong style="color: #e2e8f0;">${safeName}</strong>, we received a request to reset your FlyRank AI account password.
       </p>
 
       <a href="${resetUrl}"
@@ -104,7 +105,8 @@ If you didn't request this, please ignore this email.
   `.trim();
 
   if (!isEmailConfigured || !transporter) {
-    // Development mode: log to console
+    if (process.env.NODE_ENV === 'production') return;
+    // Development-only recovery link.
     console.log('\n' + '─'.repeat(60));
     console.log('[Email - DEV MODE] Password Reset Email would be sent:');
     console.log(`  To:    ${toName} <${toEmail}>`);
@@ -117,7 +119,7 @@ If you didn't request this, please ignore this email.
   // Production: send real email
   await transporter.sendMail({
     from: FROM_ADDRESS,
-    to: `${toName} <${toEmail}>`,
+    to: { name: toName, address: toEmail },
     subject,
     text: textBody,
     html: htmlBody,

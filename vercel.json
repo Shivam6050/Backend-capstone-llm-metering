@@ -40,6 +40,6 @@
       "source": "/((?!api|mcp|healthz|generate|usage|checkout|webhook|webhooks).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "installCommand": "npm ci && npm ci --prefix client"
 }
-

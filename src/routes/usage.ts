@@ -1,11 +1,12 @@
-import { Router, Response } from 'express';
+import { requireTenant } from '../middleware/tenantAuth';
+import { Router, Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../middleware/security';
 import { getTenantMonthlyUsage, getMultiProviderUsage } from '../services/quotaService';
 
 const usageRouter = Router();
 
-async function handleGetUsage(req: AuthenticatedRequest, res: Response) {
-  const tenantId = (req.query.tenantId || req.tenantId || req.headers['x-tenant-id']) as string;
+async function handleGetUsage(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const tenantId = req.tenantId;
 
   if (!tenantId) {
     return res.status(400).json({
@@ -28,17 +29,13 @@ async function handleGetUsage(req: AuthenticatedRequest, res: Response) {
       limits: summary.limits,
       cost: summary.cost,
     });
-  } catch (error: any) {
-    return res.status(404).json({
-      success: false,
-      error: 'TENANT_NOT_FOUND',
-      message: error.message,
-    });
+  } catch (error) {
+    return next(error);
   }
 }
 
-async function handleGetMultiProviderUsage(req: AuthenticatedRequest, res: Response) {
-  const tenantId = (req.query.tenantId || req.tenantId || req.headers['x-tenant-id']) as string;
+async function handleGetMultiProviderUsage(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const tenantId = req.tenantId;
 
   if (!tenantId) {
     return res.status(400).json({
@@ -54,21 +51,17 @@ async function handleGetMultiProviderUsage(req: AuthenticatedRequest, res: Respo
       success: true,
       ...multiSummary,
     });
-  } catch (error: any) {
-    return res.status(404).json({
-      success: false,
-      error: 'TENANT_NOT_FOUND',
-      message: error.message,
-    });
+  } catch (error) {
+    return next(error);
   }
 }
 
 // Support both /api/v1/usage and /usage
-usageRouter.get('/api/v1/usage', handleGetUsage);
-usageRouter.get('/usage', handleGetUsage);
+usageRouter.get('/api/v1/usage', requireTenant, handleGetUsage);
+usageRouter.get('/usage', requireTenant, handleGetUsage);
 
 // Support multi-provider usage endpoint
-usageRouter.get('/api/v1/providers/usage', handleGetMultiProviderUsage);
-usageRouter.get('/providers/usage', handleGetMultiProviderUsage);
+usageRouter.get('/api/v1/providers/usage', requireTenant, handleGetMultiProviderUsage);
+usageRouter.get('/providers/usage', requireTenant, handleGetMultiProviderUsage);
 
 export { usageRouter };

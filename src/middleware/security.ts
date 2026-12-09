@@ -1,3 +1,4 @@
+import { UserAuthenticatedRequest } from './authMiddleware';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { Request, Response, NextFunction } from 'express';
@@ -29,7 +30,7 @@ export const globalRateLimiter = rateLimit({
 });
 
 // Tenant Auth / ID Extraction & Isolation Middleware
-export interface AuthenticatedRequest extends Request {
+export interface AuthenticatedRequest extends UserAuthenticatedRequest {
   tenantId?: string;
 }
 
