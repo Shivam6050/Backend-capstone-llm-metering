@@ -41,5 +41,5 @@
       "destination": "/index.html"
     }
   ],
-  "installCommand": "npm ci && npm ci --prefix client"
+  "installCommand": "npm ci --include=dev && npm ci --prefix client --include=dev"
 }
