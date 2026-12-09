@@ -66,6 +66,7 @@ export function MeteredUsage({ refreshKey, onImported }: { refreshKey: unknown; 
         <h2 className="font-semibold text-white">Recent metered usage</h2>
         <a href="/api/v1/user/export/usage-events.csv" className="text-zinc-300 underline">Export events CSV</a>
       </div>
+      <p className="text-sm text-zinc-400">Import a stored GPT-4o response from a project connected to your OpenAI API key. Its provider-reported token count and estimated cost appear below.</p>
       <form onSubmit={importUsage} className="flex flex-col sm:flex-row sm:items-end gap-2">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-zinc-300">
           OpenAI GPT-4o response ID

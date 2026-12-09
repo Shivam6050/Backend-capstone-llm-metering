@@ -13,8 +13,8 @@ import { BillableSimulator } from './components/BillableSimulator';
 import { BrandLogo } from './components/BrandLogos';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { TermsOfServiceModal } from './components/TermsOfServiceModal';
-import { ThreeHeroToken } from './components/ThreeHeroToken';
-import { Trash2, Zap, ShieldCheck, Layers, CheckCircle2, Terminal, Shield, CreditCard, Activity, RefreshCw, Key } from 'lucide-react';
+import { MeterConsole, WorkspaceShortcuts } from './components/MeterConsole';
+import { Trash2, Layers, CheckCircle2, Terminal, Shield, CreditCard, Activity, RefreshCw } from 'lucide-react';
 
 interface Subscription {
   id: string;
@@ -280,99 +280,12 @@ export function App() {
       {/* Main Content Canvas */}
       <main id="main-content" tabIndex={-1} className="min-w-0 flex-grow scroll-mt-20">
         {!user ? (
-          /* Unauthenticated Landing View with Original Content & Monochrome Titanium Theme */
-          <div className="max-w-[1440px] mx-auto px-3 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-10">
-            {/* Hero Section with 3D Token Wireframe */}
-            <div className="glass-panel border-glow-top rounded-2xl p-5 sm:p-9 xl:p-12 relative overflow-hidden shadow-2xl hero-gradient border border-zinc-800">
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 items-center">
-                <div className="space-y-6 z-20">
-                  <div className="space-y-4">
-                    <h1 className="text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight text-white leading-tight">
-                      Track what your <span className="text-emerald-300">AI models cost.</span>
-                    </h1>
-                    <p className="text-sm sm:text-base text-zinc-400 leading-relaxed max-w-xl">
-                      Track provider subscriptions, import usage, and see how much of your token allowance you’ve used.
-                    </p>
-                  </div>
-
-                  {/* Supported Provider Badges */}
-                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                    {[
-                      { id: 'openai', label: 'OpenAI (GPT-4o)' },
-                      { id: 'claude', label: 'Claude 3.5 Sonnet' },
-                      { id: 'groq', label: 'Groq (Llama 3)' },
-                      { id: 'deepseek', label: 'DeepSeek V3/R1' },
-                      { id: 'gemini', label: 'Google Gemini 2.0' },
-                    ].map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center space-x-2 bg-zinc-900/80 border border-zinc-800 px-3 py-1.5 rounded text-xs font-mono text-zinc-300 shadow-sm"
-                      >
-                        <BrandLogo providerId={p.id} className="w-4 h-4 text-zinc-300" />
-                        <span>{p.label}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Call to Action */}
-                  <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
-                    <button
-                      onClick={() => setIsAuthOpen(true)}
-                      className="ui-button ui-primary w-full sm:w-auto"
-                    >
-                      Get started
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3D Wireframe Token */}
-                <div className="relative hidden h-72 min-w-0 lg:flex lg:h-96 items-center justify-center overflow-hidden">
-                  <ThreeHeroToken />
-                </div>
-              </div>
-            </div>
-
-            {/* Feature Grid Highlights with Original Copy */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="glass-panel rounded-xl p-6 space-y-3 card-3d-hover border border-zinc-800">
-                <div className="w-10 h-10 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-white">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-bold text-white font-mono">Proxy Gateway Metering</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed font-mono">
-                  Submit sample token counts via <code className="text-zinc-200 bg-zinc-900 px-1 py-0.5 rounded border border-zinc-800">/api/v1/generate</code>. Import a stored OpenAI response to track provider-reported usage.
-                </p>
-              </div>
-
-              <div className="glass-panel rounded-xl p-6 space-y-3 card-3d-hover border border-zinc-800">
-                <div className="w-10 h-10 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300">
-                  <Zap className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-bold text-white font-mono">Quota Burn Prediction</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed font-mono">
-                  Estimate when your token allowance may run out based on recent usage.
-                </p>
-              </div>
-
-              <div className="glass-panel rounded-xl p-6 space-y-3 card-3d-hover border border-zinc-800">
-                <div className="w-10 h-10 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300">
-                  <Layers className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-bold text-white font-mono">Multi-Currency Engine</h3>
-                <p className="text-xs text-zinc-400 leading-relaxed font-mono">
-                  View estimated subscription costs in USD, EUR, GBP, INR, or JPY.
-                </p>
-              </div>
-            </div>
-          </div>
+          <MeterConsole onStart={() => setIsAuthOpen(true)} />
         ) : (
           /* Authenticated Dashboard */
           <div className="max-w-[1440px] mx-auto px-3 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
 
-            <div className="space-y-1">
-              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Usage overview</h1>
-              <p className="text-sm text-zinc-400">Manage providers and review recorded token usage.</p>
-            </div>
+            <WorkspaceShortcuts onTrack={() => openProvider()} />
             {subscriptionError && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200">
                 Could not load subscriptions.
@@ -464,19 +377,23 @@ export function App() {
               </div>
             )}
 
-            <MeteredUsage refreshKey={subsData} onImported={() => fetchUserSubscriptions(currentCurrency)} />
+            <div id="metered-usage" className="scroll-mt-20">
+              <MeteredUsage refreshKey={subsData} onImported={() => fetchUserSubscriptions(currentCurrency)} />
+            </div>
 
             {/* Gateway Playground & Subscriptions Grid */}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
               {/* Secure Gateway Studio */}
+              <div id="usage-simulator" className="min-w-0 scroll-mt-20">
               <BillableSimulator
                 onExecuteAction={handleExecuteAction}
                 loading={loadingAction}
                 lastResponse={lastResponse}
               />
+              </div>
 
               {/* Tracked Subscriptions List */}
-              <div className="space-y-4">
+              <div id="tracked-providers" className="min-w-0 scroll-mt-20 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                   <h3 className="text-base font-bold text-white flex items-center space-x-2">
                     <Layers className="w-4 h-4 text-zinc-300" />
