@@ -135,7 +135,7 @@ exportRouter.get('/invoice', requireUserAuth, async (req: UserAuthenticatedReque
     // Title / Logo Text
     doc.fillColor('#ffffff').fontSize(20).font('Helvetica-Bold').text('LLM METER', 40, 32);
     doc.fillColor('#a1a1aa').fontSize(10).font('Helvetica').text('AI usage and subscription cost tracking', 40, 58);
-    doc.fillColor('#71717a').fontSize(8).font('Helvetica').text('https://backend-capstone-llm-metering.vercel.app', 40, 74);
+    doc.fillColor('#71717a').fontSize(8).font('Helvetica').text(process.env.APP_BASE_URL || 'https://backend-capstone-llm-metering-pied.vercel.app', 40, 74);
 
     // Invoice Header Badge (Right Side)
     doc.fillColor('#ffffff').fontSize(22).font('Helvetica-Bold').text('COST SUMMARY', 350, 32, { align: 'right' });
