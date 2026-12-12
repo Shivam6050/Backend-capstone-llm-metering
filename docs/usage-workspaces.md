@@ -34,3 +34,7 @@ Sign in, select a workspace, open Data sources and generate a personal collector
 | Use explainable pattern rules and user-supplied scenario prices | Users can inspect the basis for a suggestion. Any cost reduction depends on the model rate, prompt changes and subscription terms. |
 | Use device storage for local use and PostgreSQL for shared workspaces | Individuals can start immediately; team data persists across machines behind membership checks. |
 | Keep the primary charts flat and responsive | Bars, labels, and rankings remain comparable on small screens and can be explored with a keyboard. |
+
+### Existing Supabase installations
+
+The Vercel release script handles Prisma P3005 by comparing the database against the frozen initial schema. A matching database is baselined through Prisma and receives the pending migrations. A difference stops the release for inspection. The browser calls the Express API, which authenticates the member and scopes queries. A Supabase-specific migration enables row-level security and revokes Data API browser-role privileges on LLM Meter’s tables. Use a backend owner connection or an appropriate privileged backend role for Prisma.
