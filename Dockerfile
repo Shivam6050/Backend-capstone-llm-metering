@@ -2,6 +2,7 @@ FROM node:22-alpine AS client-builder
 WORKDIR /app/client
 COPY client/package*.json ./
 RUN npm ci
+COPY shared/ /app/shared/
 COPY client/ ./
 RUN npm run build
 

@@ -38,7 +38,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
             <ul className="list-disc list-inside space-y-1 text-zinc-400">
               <li><strong className="text-zinc-200">Account data:</strong> Name, email address, hashed password (never stored in plaintext)</li>
               <li><strong className="text-zinc-200">Subscription data:</strong> LLM provider names, plan names, token allowances, and renewal dates you enter</li>
-              <li><strong className="text-zinc-200">Usage data:</strong> Token counts processed through our API gateway</li>
+              <li><strong className="text-zinc-200">Usage data:</strong> Token counts processed through our API gateway and workspace imports. Device imports stay in this browser. In a shared workspace, the owner can view member names, departments, workload labels, usage metadata, and optional prompt-pattern flags. The session importer and collector do not send message text.</li>
               <li><strong className="text-zinc-200">Technical data:</strong> IP address (for rate limiting), browser type (from request headers)</li>
             </ul>
           </section>
@@ -55,7 +55,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
 
           <section>
             <h3 className="text-sm font-bold text-white mb-2">4. Data Retention & Erasure</h3>
-            <p className="text-zinc-400">We retain your data for as long as your account is active. When you delete your account, all personal data and API tokens are permanently erased within 24 hours.</p>
+            <p className="text-zinc-400">Clearing this site’s browser storage removes device imports. Team activity remains in the workspace after a member’s access is revoked.</p>
           </section>
 
           <section>

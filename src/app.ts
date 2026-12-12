@@ -14,6 +14,7 @@ import { authRouter } from './routes/authRoutes';
 import { userSubscriptionsRouter } from './routes/userSubscriptionsRoutes';
 import { exportRouter } from './routes/exportRoutes';
 import { mcpRouter } from './routes/mcpRoutes';
+import { workspaces, collectorRouter } from './routes/workspaces';
 
 const app = express();
 
@@ -72,6 +73,8 @@ app.get('/healthz', (req, res) => {
 
 // 6. Application Routes
 app.use('/api/v1/auth', authRouter);
+app.use('/api/v1/collect', collectorRouter);
+app.use('/api/v1/workspaces', workspaces);
 app.use('/api/v1/user/subscriptions', userSubscriptionsRouter);
 app.use('/api/v1/user/export', exportRouter);
 app.use('/mcp', mcpRouter);

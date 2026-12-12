@@ -1,10 +1,15 @@
 # LLM Meter
 
-A TypeScript capstone for tracking LLM token usage, enforcing account quotas, and testing subscription billing. The React dashboard tracks provider subscriptions, labels the source of usage events, and exports the latest 100 events to CSV.
+LLM Meter shows individual and team AI usage by hour, day, month and year. Explore a sample workspace, import a Claude Code or Codex CLI session on your device, or sign in to share attributed usage with a team. The dashboard breaks down input, output, cached tokens and reported costs by person, department, provider, model and workload.
 
-[CI runs](https://github.com/Shivam6050/Backend-capstone-llm-metering/actions/workflows/ci.yml) · [Verification evidence](EVIDENCE.md) · [Capstone build log](BUILDLOG.md)
+[Open the dashboard](https://backend-capstone-llm-metering-pied.vercel.app/) · [Product, system design and collector setup](docs/usage-workspaces.md) · [CI runs](https://github.com/Shivam6050/Backend-capstone-llm-metering/actions/workflows/ci.yml)
 
-![LLM Meter dashboard with a simulated event and the OpenAI import form](docs/dashboard.jpg)
+### First session
+
+1. Open **Data sources**, label the workload, and optionally enable local prompt analysis.
+2. Choose a session file, inspect the event count, and select **Save activity**. In the sample workspace, this opens a separate device workspace.
+3. Open **Attribution** to inspect the largest workloads or model the impact of shorter prompts in **Prompt coach**.
+4. For team tracking, sign in, create a workspace in **Team access**, and issue a single-use invite for each contributor. Each member can import or run their own write-only collector.
 
 ## Quickstart
 
@@ -72,6 +77,6 @@ GitHub Actions uses a PostgreSQL service and runs the database tests, production
 ## Updating an existing deployment
 
 - Back up PostgreSQL. For a database created with `prisma db push` before migrations were added, compare its schema against `20261209000000_initial`. Once it matches that baseline, run `npx prisma migrate resolve --applied 20261209000000_initial`, then `npm run db:migrate`. A fresh database only needs `npm run db:migrate`.
-- For a Vercel deployment, apply migrations from a trusted deployment job using a direct PostgreSQL connection. Set the application runtime database URL and secrets in the deployment environment.
+- Vercel production builds apply migrations using MIGRATION_DATABASE_URL or the configured PostgreSQL DATABASE_URL. Use a direct connection for migrations when the runtime uses a pooler. Set DATABASE_URL, JWT_SECRET and ENCRYPTION_KEY in the deployment environment.
 - Replace any previously committed or default secrets before deploying. Changing the JWT secret invalidates existing sessions. Keys encrypted by the old configuration must be re-entered under the new encryption key. Existing Google sign-in users can recover access through password reset once SMTP is configured.
 - Legacy SQLite deployments require an explicit data migration into PostgreSQL. Legacy demo tenant IDs are no longer accepted as account credentials. Older simulator idempotency keys should be retired after updating.

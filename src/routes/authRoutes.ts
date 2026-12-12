@@ -220,7 +220,7 @@ authRouter.post('/logout', (req: UserAuthenticatedRequest, res: Response) => {
 authRouter.get('/me', requireUserAuth, (req: UserAuthenticatedRequest, res: Response) => {
   return res.status(200).json({
     success: true,
-    user: req.user,
+    user: { ...req.user!, id: req.user!.userId },
   });
 });
 
@@ -255,6 +255,7 @@ authRouter.delete('/account', requireUserAuth, validateRequest(deleteAccountSche
 
     // Atomically delete all user data (GDPR Article 17 — Right to Erasure)
     await prisma.$transaction([
+      prisma.workEvent.deleteMany({ where: { actorId: userId } }),
       prisma.usageEvent.deleteMany({ where: { tenantId: userId } }),
       prisma.userSubscription.deleteMany({ where: { userId } }),
       prisma.user.delete({ where: { id: userId } }),

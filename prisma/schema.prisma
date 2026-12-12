@@ -19,6 +19,9 @@ model User {
   updatedAt         DateTime  @updatedAt
 
   userSubscriptions UserSubscription[]
+  ownedSpaces WorkSpace[]
+  collectorKeys WorkCollector[]
+  teamSeats WorkSeat[]
 }
 
 model UserSubscription {
@@ -128,4 +131,62 @@ model ProcessedWebhookEvent {
   id          String   @id
   eventType   String
   processedAt DateTime @default(now())
+}
+
+model WorkSpace {
+  id        String @id @default(uuid())
+  ownerId   String
+  name      String
+  personal  Boolean @default(false)
+  owner     User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  seats     WorkSeat[]
+  events    WorkEvent[]
+  collectors WorkCollector[]
+  @@index([ownerId])
+}
+
+model WorkSeat {
+  id          String @id @default(uuid())
+  spaceId     String
+  label       String
+  userId      String?
+  inviteHash  String? @unique
+  expiresAt   DateTime
+  space       WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  member      User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([spaceId, userId])
+  @@index([userId])
+}
+
+model WorkEvent {
+  id       String @id @default(uuid())
+  spaceId  String
+  actorId  String
+  person   String
+  team     String
+  eventKey String
+  time     DateTime
+  provider String
+  model    String
+  task     String
+  source   String
+  input    Int
+  output   Int
+  cached   Int
+  usd      Float?
+  signal   String
+  space    WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  @@unique([spaceId, actorId, source, eventKey])
+  @@index([spaceId, time, id])
+  @@index([spaceId, actorId, time])
+}
+
+model WorkCollector {
+  id          String @id @default(uuid())
+  spaceId     String
+  userId      String
+  keyHash     String @unique
+  space       WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([spaceId, userId])
 }

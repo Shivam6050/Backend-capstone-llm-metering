@@ -12,7 +12,8 @@
     "db:generate": "prisma generate",
     "seed": "ts-node src/scripts/seed.ts",
     "test": "vitest run",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "collect": "ts-node --transpile-only scripts/collect.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.10.2",

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Workspace } from './analytics/Workspace';
 import { Header } from './components/Header';
 import { AuthModal } from './components/AuthModal';
 import { ForgotPasswordModal } from './components/ForgotPasswordModal';
@@ -51,6 +52,7 @@ interface UserSubsData {
 }
 
 export function App() {
+  const [billingTools, setBillingTools] = useState(false);
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [currentCurrency, setCurrentCurrency] = useState<string>('USD');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -126,11 +128,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (user) {
+    if (user && billingTools) {
       fetchUserSubscriptions(currentCurrency);
     }
     return () => subscriptionRequest.current?.abort();
-  }, [currentCurrency, user]);
+  }, [currentCurrency, user, billingTools]);
 
   const handleLogout = async () => {
     try {
@@ -265,6 +267,8 @@ export function App() {
 
   return (
     <div id="top" className="min-h-screen bg-background text-on-surface flex flex-col font-sans relative selection:bg-primary-container/30 selection:text-white">
+       {!billingTools && <Workspace key={user?.id ?? 'guest'} user={user} onAuth={() => setIsAuthOpen(true)} onLogout={handleLogout} onTools={() => setBillingTools(true)} />}
+      {billingTools && <><button className="ui-button self-start m-2" onClick={()=>setBillingTools(false)}>← Usage analytics</button>
       {/* Navigation Header */}
       <Header
         user={user}
@@ -552,7 +556,7 @@ export function App() {
             <button className="min-h-11 hover:text-white" onClick={() => setIsTermsOpen(true)}>Terms</button>
           </div>
         </div>
-      </footer>
+      </footer></>}
 
       {!user && syncToast && <p role="status" className="mx-3 my-2 text-sm text-amber-200">{syncToast}</p>}
 
