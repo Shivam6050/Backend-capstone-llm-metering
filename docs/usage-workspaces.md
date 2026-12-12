@@ -12,7 +12,7 @@ Reports use UTC calendar boundaries and read only the selected interval. Cloud r
 
 ## Operation and scope
 
-Vercel production builds apply the additive Prisma migrations when a PostgreSQL connection is configured. Set MIGRATION_DATABASE_URL for a direct migration connection when the application uses a pooler. Preview builds skip migrations. Other hosts can run `npm run db:migrate` against the intended database. The public demo and private device mode run without server credentials. Files selected by employees or normalized events submitted by their instrumentation supply the coverage. Browser chat histories, provider invoices and organization-wide seat polling require separate provider-specific integrations.
+Vercel production builds apply migrations when MIGRATION_DATABASE_URL is configured as a direct connection. Otherwise deploy the schema separately with npm run db:migrate. Preview builds skip migrations. Other hosts can run `npm run db:migrate` against the intended database. The public demo and private device mode run without server credentials. Files selected by employees or normalized events submitted by their instrumentation supply the coverage. Browser chat histories, provider invoices and organization-wide seat polling require separate provider-specific integrations.
 
 The normalized file format is an array of events, each with id, time (ISO with timezone), provider, model, input and output. Optional fields are cached, usd, task, and prompt. The import dialog supplies an example. Per-request data is needed for hourly resolution. Avoid representing a daily rollup as one request. Imported data is user supplied.
 

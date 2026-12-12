@@ -26,6 +26,16 @@ export function Teams({
     [busy, setBusy] = useState(false),
     [seats, setSeats] = useState<Seat[]>([]),
     [version, refresh] = useState(0);
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const c = new AbortController();
+    setReady(null);
+    api<{ready: boolean}>('/status', {signal: c.signal})
+      .then(result => { if (!c.signal.aborted) setReady(result.ready); })
+      .catch(() => { if (!c.signal.aborted) setReady(false); });
+    return () => c.abort();
+  }, [attempt]);
   const manage = space?.owner && !space.personal;
   useEffect(() => {
     if (!manage || !space) return;
@@ -58,7 +68,10 @@ export function Teams({
         Each person imports their own sessions. Owners can explore the whole
         team. Members can see their own activity.
       </p>
-      {!signed ? (
+       {ready === null ? <p role="status">Checking team service…</p> : !ready ? <div className="notice" role="status">
+        Team workspaces are currently unavailable. You can still import sessions in This device.
+        {' '}<button onClick={() => retry(v => v + 1)}>Check again</button>
+      </div> : !signed ? (
         <button className="ux-primary" onClick={onSignIn}>
           Sign in to create or join a team
         </button>

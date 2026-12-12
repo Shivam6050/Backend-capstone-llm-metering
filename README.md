@@ -77,6 +77,6 @@ GitHub Actions uses a PostgreSQL service and runs the database tests, production
 ## Updating an existing deployment
 
 - Back up PostgreSQL. For a database created with `prisma db push` before migrations were added, compare its schema against `20261209000000_initial`. Once it matches that baseline, run `npx prisma migrate resolve --applied 20261209000000_initial`, then `npm run db:migrate`. A fresh database only needs `npm run db:migrate`.
-- Vercel production builds apply migrations using MIGRATION_DATABASE_URL or the configured PostgreSQL DATABASE_URL. Use a direct connection for migrations when the runtime uses a pooler. Set DATABASE_URL, JWT_SECRET and ENCRYPTION_KEY in the deployment environment.
+- Run migrations in the database release job, or set MIGRATION_DATABASE_URL to a direct PostgreSQL connection to enable migrations during Vercel production builds. Set DATABASE_URL, JWT_SECRET and ENCRYPTION_KEY in the deployment environment.
 - Replace any previously committed or default secrets before deploying. Changing the JWT secret invalidates existing sessions. Keys encrypted by the old configuration must be re-entered under the new encryption key. Existing Google sign-in users can recover access through password reset once SMTP is configured.
 - Legacy SQLite deployments require an explicit data migration into PostgreSQL. Legacy demo tenant IDs are no longer accepted as account credentials. Older simulator idempotency keys should be retired after updating.
