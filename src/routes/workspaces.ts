@@ -1,6 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { randomBytes, createHash } from 'crypto';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import {
   requireUserAuth,
@@ -213,10 +214,12 @@ workspaces.delete(
         where: { id: req.params.seat, spaceId: req.params.space },
       });
       if (!seat) return;
-      if (seat.userId)
+      if (seat.userId) {
+        await tx.browserKey.deleteMany({ where: { spaceId: seat.spaceId, userId: seat.userId } });
         await tx.workCollector.deleteMany({
           where: { spaceId: seat.spaceId, userId: seat.userId },
         });
+      }
       await tx.workSeat.delete({ where: { id: seat.id } });
     });
     res.sendStatus(204);
@@ -341,3 +344,68 @@ collectorRouter.post(
     res.json({ added: result.count });
   }),
 );
+
+workspaces.post('/:space/browser-key', route(async (req, res) => {
+  const spaceId = req.params.space, userId = req.user!.userId;
+  if (!(await access(spaceId, userId))) return res.sendStatus(403);
+  const key = 'lmb_' + randomBytes(32).toString('hex');
+  const keyHash = digest(key);
+  await prisma.browserKey.upsert({
+    where: { spaceId_userId: { spaceId, userId } },
+    create: { spaceId, userId, keyHash }, update: { keyHash },
+  });
+  res.status(201).json({ key });
+}));
+workspaces.delete('/:space/browser-key', route(async (req, res) => {
+  await prisma.browserKey.deleteMany({ where: { spaceId: req.params.space, userId: req.user!.userId } });
+  res.sendStatus(204);
+}));
+
+const browserRecord = z.object({
+  eventId: z.uuid(), time: z.iso.datetime(), provider: z.enum(['ChatGPT', 'Claude']),
+  characters: z.number().int().min(1).max(4_000_000),
+}).strict();
+
+collectorRouter.post('/browser', route(async (req, res) => {
+  const match = /^Bearer (lmb_[a-f0-9]{64})$/.exec(req.get('Authorization') || '');
+  if (!match) return res.sendStatus(401);
+  const credential = await prisma.browserKey.findUnique({
+    where: { keyHash: digest(match[1]) }, include: { user: { select: { name: true } } },
+  });
+  if (!credential) return res.sendStatus(401);
+  const { spaceId, userId: actorId } = credential;
+  const membership = await access(spaceId, actorId);
+  if (!membership) return res.sendStatus(403);
+  const rows = z.array(browserRecord).min(1).max(100).parse(req.body);
+  const result = await prisma.browserPrompt.createMany({
+    data: rows.map(row => ({ ...row, time: new Date(row.time), spaceId, actorId,
+      person: credential.user.name, team: membership.team })),
+    skipDuplicates: true,
+  });
+  res.json({ added: result.count });
+}));
+
+workspaces.get('/:space/browser-activity', route(async (req, res) => {
+  const spaceId = req.params.space, actorId = req.user!.userId;
+  const membership = await access(spaceId, actorId);
+  if (!membership) return res.sendStatus(403);
+  const { from, to } = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).parse(req.query);
+  const duration = Date.parse(to) - Date.parse(from);
+  if (duration <= 0 || duration > 366 * 86400_000) return res.sendStatus(400);
+  const bucket = duration <= 3600_000
+    ? Prisma.sql`date_bin(interval '5 minutes', "time", timestamp '2000-01-01')`
+    : Prisma.sql`date_trunc(${duration <= 86400_000 ? 'hour' : duration <= 31 * 86400_000 ? 'day' : 'month'}::text, "time")`;
+  const [groups, trend] = await Promise.all([prisma.browserPrompt.groupBy({
+    by: ['actorId', 'person', 'team', 'provider'],
+    where: { spaceId, ...(!membership.owner && { actorId }), time: { gte: new Date(from), lt: new Date(to) } },
+    _count: true, _sum: { characters: true }, _max: { time: true },
+    orderBy: [{ person: 'asc' }, { provider: 'asc' }],
+  }), prisma.$queryRaw<{ bucket: Date; prompts: number }[]>`
+    SELECT ${bucket} AS bucket, COUNT(*)::integer AS prompts FROM "BrowserPrompt"
+    WHERE "spaceId" = ${spaceId} AND "time" >= ${new Date(from)} AND "time" < ${new Date(to)}
+    ${membership.owner ? Prisma.empty : Prisma.sql`AND "actorId" = ${actorId}`}
+    GROUP BY bucket ORDER BY bucket
+  `]);
+  res.json({ groups: groups.map(g => ({ actorId: g.actorId, person: g.person, team: g.team,
+    provider: g.provider, prompts: g._count, characters: g._sum.characters, last: g._max.time })), trend });
+}));

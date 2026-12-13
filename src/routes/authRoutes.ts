@@ -255,6 +255,7 @@ authRouter.delete('/account', requireUserAuth, validateRequest(deleteAccountSche
 
     // Atomically delete all user data (GDPR Article 17 — Right to Erasure)
     await prisma.$transaction([
+      prisma.browserPrompt.deleteMany({ where: { actorId: userId } }),
       prisma.workEvent.deleteMany({ where: { actorId: userId } }),
       prisma.usageEvent.deleteMany({ where: { tenantId: userId } }),
       prisma.userSubscription.deleteMany({ where: { userId } }),

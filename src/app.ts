@@ -33,6 +33,11 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
   : ['http://localhost:3000', 'http://localhost:5173'];
 
+const connectorPath = '/api/v1/collect/browser';
+const connectorOrigin = 'chrome-extension://eocaopiekmfdkejjeepgpfbbhiogbail';
+app.use(connectorPath, cors({
+  origin: connectorOrigin, methods: ['POST'], allowedHeaders: ['Content-Type', 'Authorization'],
+}));
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -47,7 +52,8 @@ app.use((req, res, next) => {
   const origin = req.get('Origin');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin) {
     const requestOrigin = `${req.protocol}://${req.get('host')}`;
-    if (origin !== requestOrigin && !CORS_ORIGIN.includes(origin)) {
+    const browserUpload = req.path === connectorPath && origin === connectorOrigin;
+    if (!browserUpload && origin !== requestOrigin && !CORS_ORIGIN.includes(origin)) {
       return res.status(403).json({ success: false, error: 'ORIGIN_NOT_ALLOWED' });
     }
   }

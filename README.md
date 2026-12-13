@@ -11,6 +11,26 @@ LLM Meter shows individual and team AI usage by hour, day, month and year. Explo
 3. Open **Attribution** to inspect the largest workloads or model the impact of shorter prompts in **Prompt coach**.
 4. For team tracking, sign in, create a workspace in **Team access**, and issue a single-use invite for each contributor. Each member can import or run their own write-only collector.
 
+## Automatic collection from web chats
+
+In **Data sources → Browser connector**, download and unzip the extension. Load the extracted folder in desktop Chrome or Edge using **Manage extensions → Developer mode → Load unpacked**. Sign in to the hosted dashboard, select a workspace, and click **Connect this browser**. In the extension, enable ChatGPT, Claude, or both. Reload open chat tabs once after installation.
+
+**Overview → Browser prompt activity** updates every 20 seconds while the report is visible. Each confirmed submission contributes one prompt and its character count to the chosen period. Attribution comes from the signed-in workspace member. Provider-billed tokens, output, attachments, and subscription charges require a metered source. The extension only observes supported text submissions made after enabling capture.
+
+For private draft suggestions, install [Ollama](https://ollama.com/download) and run:
+
+```sh
+ollama pull qwen2.5:1.5b
+```
+
+Allow the extension origin in Ollama. On Windows, run the following PowerShell command, quit Ollama from the system tray and reopen it:
+
+```powershell
+[Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "chrome-extension://eocaopiekmfdkejjeepgpfbbhiogbail", "User")
+```
+
+Open the extension on a chat tab and select **Suggest a rewrite**. Review its wording and character count before copying. Local history is optional and stores the most recent ten prompt excerpts, up to 8,000 characters each. Turning it off deletes the excerpts. The upload queue holds the most recent 1,000 unsynced metadata records and retries while the browser is running. Each user can revoke browser uploads independently of CLI collection under **Data sources**.
+
 ## Quickstart
 
 Install Docker with Compose. Copy `.env.example` to `.env`, set a PostgreSQL password, and put the same password in both database URLs. URL-encode it in each URL if it contains reserved characters. Generate independent values for `JWT_SECRET` and `ENCRYPTION_KEY` using the command in the example.

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LLM Meter connector</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icon.png" alt="" width="26" height="26" /><strong
+        >LLM Meter</strong
+      ><span>Browser connector</span>
+    </header>
+    <main>
+      <section>
+        <h1 id="workspace">Workspace</h1>
+        <p id="sync" role="status"></p>
+        <a
+          href="https://backend-capstone-llm-metering-pied.vercel.app/"
+          target="_blank"
+          rel="noreferrer"
+          >Open dashboard ↗</a
+        >
+        <fieldset id="capture">
+          <legend>Record sent prompts on</legend>
+          <label><input type="checkbox" id="ChatGPT" /> ChatGPT</label
+          ><label><input type="checkbox" id="Claude" /> Claude</label>
+        </fieldset>
+        <p>
+          Only the provider, time and character count sync to your workspace.
+          Enable each site you want to track.
+        </p>
+        <label
+          ><input id="history" type="checkbox" /> Keep my last 10 prompts on
+          this browser</label
+        >
+        <small
+          >Stores up to 8,000 characters per prompt on this device. Turning this
+          off erases the saved text.</small
+        >
+        <button id="disconnect" class="quiet">
+          Disconnect and clear local data
+        </button>
+      </section>
+      <section>
+        <h2>Prompt coach</h2>
+        <p>
+          Review a shorter draft before sending. Qwen runs on your computer
+          through Ollama.
+        </p>
+        <select id="source" aria-label="Prompt to improve">
+          <option value="">Current chat draft</option>
+        </select>
+        <button id="improve">Suggest a rewrite</button>
+        <p id="feedback" role="status" aria-live="polite"></p>
+        <div id="result" hidden>
+          <label for="suggestion">Suggested prompt</label
+          ><textarea id="suggestion" rows="5"></textarea
+          ><button id="copy" class="quiet">Copy suggestion</button>
+        </div>
+        <details>
+          <summary>Set up the free local model</summary>
+          <p>
+            Install
+            <a
+              href="https://ollama.com/download"
+              target="_blank"
+              rel="noreferrer"
+              >Ollama</a
+            >
+            and run <code>ollama pull qwen2.5:1.5b</code>. Allow this extension
+            by setting <code>OLLAMA_ORIGINS</code> to
+            <code id="origin"></code> in your operating system. Quit and reopen
+            Ollama after changing the setting.
+          </p>
+        </details>
+      </section>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

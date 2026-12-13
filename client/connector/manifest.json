@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "LLM Meter \u00b7 Prompt connector",
+  "version": "1.0.0",
+  "description": "Track submitted prompts in your LLM Meter workspace and improve drafts with a local model.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvQT4XhdPOpmt8yFw7goHtQeGDCIMnyY+alfCbtYBXOeUZJwTKj4dALAB81MAiNOS8CbrdkIcV4SLpvOUbbqhj98jupVBLCJHsXNIhKqA08/yjF2nQLLaQMvBRKmFq2VgOGtbX0O9Fj06bY9keuYcqjpEFq6GESOMllpk4hJMJyX21frw2IbtTS99JI6PH13iKbJ1+dgmzrHRrojxL2NHs8KUPJdBIKPCa9QFeiZ6Bi0FisPv3ERS/cMdM09o1I/VepWhZTF4fHV9l1cGCozGJ0Esgk+yq/c46/SrtvbY9+2yXrIcEsYDx4t3TFl8n9IkSX83hk9VYJYGhQx3RCfrQwIDAQAB",
+  "minimum_chrome_version": "109",
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://backend-capstone-llm-metering-pied.vercel.app/*",
+    "http://127.0.0.1/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "capture.js"
+      ]
+    }
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://backend-capstone-llm-metering-pied.vercel.app/*"
+    ]
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "128": "icon.png"
+  }
+}

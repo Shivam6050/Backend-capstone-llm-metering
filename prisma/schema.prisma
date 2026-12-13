@@ -20,6 +20,7 @@ model User {
 
   userSubscriptions UserSubscription[]
   ownedSpaces WorkSpace[]
+  browserKeys BrowserKey[]
   collectorKeys WorkCollector[]
   teamSeats WorkSeat[]
 }
@@ -141,6 +142,8 @@ model WorkSpace {
   owner     User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   seats     WorkSeat[]
   events    WorkEvent[]
+  browserKeys BrowserKey[]
+  browserPrompts BrowserPrompt[]
   collectors WorkCollector[]
   @@index([ownerId])
 }
@@ -189,4 +192,29 @@ model WorkCollector {
   space       WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([spaceId, userId])
+}
+
+model BrowserKey {
+  id      String @id @default(uuid())
+  spaceId String
+  userId  String
+  keyHash String @unique
+  space   WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user    User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([spaceId, userId])
+}
+
+model BrowserPrompt {
+  id         String @id @default(uuid())
+  eventId    String
+  spaceId    String
+  actorId    String
+  person     String
+  team       String
+  provider   String
+  characters Int
+  time       DateTime
+  space      WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  @@unique([spaceId, actorId, eventId])
+  @@index([spaceId, time])
 }

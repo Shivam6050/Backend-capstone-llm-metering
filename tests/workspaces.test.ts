@@ -100,6 +100,26 @@ describe('shared analytics workspaces', () => {
           .set('Authorization', 'Bearer ' + secret.body.key)
       ).status,
     ).toBe(401);
+    const browser = await request(app).post(url + '/browser-key').set('Authorization', tenantCredentials(member));
+    const origin = 'chrome-extension://eocaopiekmfdkejjeepgpfbbhiogbail';
+    const browserEvent = { eventId: '3edb63da-54fe-44f1-848f-1ec72381f543', time: row.time, provider: 'Claude', characters: 72 };
+    const upload = (key = browser.body.key, data = browserEvent, site = origin) => request(app)
+      .post('/api/v1/collect/browser').set('Origin',site).set('Authorization','Bearer ' + key).send([data]);
+    expect(browser.status).toBe(201);
+    expect((await upload()).body.added).toBe(1);
+    expect((await upload()).body.added).toBe(0);
+    expect((await upload(secret.body.key)).status).toBe(401);
+    expect((await upload(undefined, browserEvent, 'https://other.example')).status).toBe(403);
+    expect((await upload(undefined, { ...browserEvent, prompt: 'private' } as typeof browserEvent)).status).toBe(400);
+    const activity = (user: string) => request(app).get(url + '/browser-activity')
+      .query({ from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' })
+      .set('Authorization', tenantCredentials(user));
+    for (const user of [member, owner]) expect((await activity(user)).body.groups).toMatchObject([
+      { person: member, team: 'Design', provider: 'Claude', prompts: 1, characters: 72 },
+    ]);
+    expect((await activity(member)).body.trend).toEqual([{ bucket: row.time, prompts: 1 }]);
+    expect((await activity(other)).status).toBe(403);
+    expect((await read(owner)).body.rows).toHaveLength(3);
     const seats = await request(app)
       .get(url + '/seats')
       .set('Authorization', tenantCredentials(owner));
@@ -111,6 +131,7 @@ describe('shared analytics workspaces', () => {
       ).status,
     ).toBe(204);
     expect((await collect()).status).toBe(401);
+    expect((await upload()).status).toBe(401);
     expect((await read(member)).status).toBe(403);
     expect((await read(owner)).body.rows).toHaveLength(3);
   });

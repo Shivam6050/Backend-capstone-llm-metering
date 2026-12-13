@@ -886,3 +886,11 @@ td small {
     gap: 4px;
   }
 }
+
+.connector-steps {padding-inline-start:1.4rem;line-height:1.6}.connector-steps li {margin:.45rem 0}.connector-steps a {color:#126353;font-weight:650;text-decoration:underline}
+
+.browser-trend {margin: 1rem 0; padding: .8rem 1rem; background:#f2f6f2; border-radius: .75rem}
+.browser-trend figcaption,.browser-axis {color:#3b5c50;font-size:.78rem}
+.browser-bars {display:flex;align-items:flex-end;gap:clamp(1px,.45vw,7px);height:72px;border-bottom:1px solid #c8d8cc;margin-top:.6rem}
+.browser-bars i {flex:1;background:#277a64;border-radius:3px 3px 0 0}
+.browser-axis {display:flex;justify-content:space-between;margin-top:.3rem}

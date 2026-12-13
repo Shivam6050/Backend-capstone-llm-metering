@@ -34,6 +34,7 @@ import { Chart } from './Chart';
 import { ImportPanel } from './ImportPanel';
 import { Teams } from './Teams';
 import { CostScenario } from './CostScenario';
+import { BrowserConnector, BrowserActivity } from './BrowserConnector';
 import { Collector } from './Collector';
 import { api, readCloud, readLocal, Space } from './storage';
 import './workspace.css';
@@ -447,7 +448,7 @@ export function Workspace({
             </div>
             {isReport && (
               <button className="ux-primary" onClick={() => go('Data sources')}>
-                <ArrowDownToLine size={16} /> Import usage
+                <ArrowDownToLine size={16} /> Data sources
               </button>
             )}
           </div>
@@ -606,6 +607,7 @@ export function Workspace({
                           </article>
                         ))}
                       </div>
+                      {active && <BrowserActivity key={space + from} period={period} space={space} from={from} to={to} />}
                       <div className="chart-grid">
                         <Chart
                           key={period + from}
@@ -771,6 +773,10 @@ export function Workspace({
                           before changing your workflow.
                         </p>
                       </section>
+                      <section className="ux-card"><div className="ux-card-title"><h2>Rewrite a prompt before sending</h2><Sparkles size={19}/></div>
+                        <p>Open the LLM Meter extension in a ChatGPT or Claude tab and choose “Suggest a rewrite”. The free Qwen model runs through Ollama on your computer. You can compare lengths and copy a suggestion after reviewing it.</p>
+                        <button className="ux-outline" onClick={() => go('Data sources')}>Get the browser connector</button>
+                      </section>
                       <CostScenario rows={visible} />
                     </>
                   )}
@@ -778,6 +784,7 @@ export function Workspace({
               )}
             </>
           )}
+          {view === 'Data sources' && <BrowserConnector key={space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && (
             <ImportPanel
               key={space}
