@@ -896,3 +896,12 @@ td small {
 .browser-axis {display:flex;justify-content:space-between;margin-top:.3rem}
 
 .ux-shell.native-consent {display:grid;place-items:center;padding:18px}.native-consent .ux-card {max-width:520px;display:grid;gap:14px}.import-card details {margin-block:1rem}.import-card summary {cursor:pointer;font-weight:600}
+
+.history-report { display: grid; gap: 18px; min-width: 0; }
+.history-report > * { min-width: 0; }
+.history-preview { padding: 14px; border: 1px solid currentColor; border-radius: 12px; margin-block: 12px; }
+.history-filter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.history-filter select { margin-inline-start: .5rem; }
+.history-report .file-drop { position: relative; display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.history-report td:first-child { min-width: 9rem; overflow-wrap: anywhere; white-space: normal; }
+.history-report [role="status"]:not(:empty) { margin-top: .8rem; }

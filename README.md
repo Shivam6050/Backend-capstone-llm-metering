@@ -112,3 +112,9 @@ GitHub Actions uses a PostgreSQL service and runs the database tests, production
 - Run migrations in the database release job, or set DIRECT_URL (or the MIGRATION_DATABASE_URL override) to a direct PostgreSQL connection to enable migrations during Vercel production builds. Set DATABASE_URL, JWT_SECRET and ENCRYPTION_KEY in the deployment environment.
 - Replace any previously committed or default secrets before deploying. Changing the JWT secret invalidates existing sessions. Keys encrypted by the old configuration must be re-entered under the new encryption key. Existing Google sign-in users can recover access through password reset once SMTP is configured.
 - Legacy SQLite deployments require an explicit data migration into PostgreSQL. Legacy demo tenant IDs are no longer accepted as account credentials. Older simulator idempotency keys should be retired after updating.
+
+### Personal ChatGPT Plus and Claude Pro history
+
+Open **Personal history** and choose an account-export ZIP or its conversations JSON files, including numbered shards. Preview the detected providers and message count, then choose **Save to this browser**. Import a fresh export for later activity. Repeated message IDs update existing records. The period selector and provider filter control both the chart and conversation ranking.
+
+The browser worker counts visible user and assistant text using the o200k_base reference tokenizer for both providers. These estimates exclude earlier context re-sent by the provider, hidden reasoning, tools and attachments. They do not determine subscription charges or remaining quota. Local browser storage holds only conversation titles, provider and message identifiers, timestamps, roles and counts. Clearing imported history removes those records. Each import supports up to 256 MiB of files and 64 MiB of conversation JSON.

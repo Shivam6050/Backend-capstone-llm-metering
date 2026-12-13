@@ -19,8 +19,10 @@ export function Chart({
   period,
   start,
   end,
+  estimated = false,
 }: {
-  rows: Activity[];
+  rows: Pick<Activity, 'time' | 'input' | 'output'>[];
+  estimated?: boolean;
   period: Period;
   start: Date;
   end: Date;
@@ -56,7 +58,7 @@ export function Chart({
   return (
     <section className="ux-card trend">
       <div className="ux-card-title">
-        <h2>Token activity</h2>
+        <h2>{estimated ? 'Estimated token activity' : 'Token activity'}</h2>
         <div className="legend">
           <i /> Input <i /> Output
         </div>
@@ -124,7 +126,7 @@ export function Chart({
             quantity(active.output) +
             ' output'
           : rows.length
-            ? 'UTC · Select a bar for exact counts.'
+            ? estimated ? 'UTC · Select a bar for estimated counts.' : 'UTC · Select a bar for exact counts.'
             : 'No activity in this period.'}
       </div>
     </section>

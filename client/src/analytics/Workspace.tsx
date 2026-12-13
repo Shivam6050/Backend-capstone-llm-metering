@@ -30,6 +30,7 @@ import {
   quantity,
   summarize,
 } from './data';
+import { PersonalHistory } from './history/PersonalHistory';
 import { Chart } from './Chart';
 import { ImportPanel } from './ImportPanel';
 import { Teams } from './Teams';
@@ -44,6 +45,7 @@ const nav = [
   { label: 'Overview', icon: LayoutDashboard },
   { label: 'Attribution', icon: Waypoints },
   { label: 'Prompt coach', icon: Sparkles },
+  { label: 'Personal history', icon: BarChart3 },
   { label: 'Data sources', icon: Database },
   { label: 'Team access', icon: UsersRound },
 ] as const;
@@ -61,6 +63,7 @@ const descriptions: Record<View, string> = {
   Attribution:
     'Explore who used tokens, which models they used and what the work was for.',
   'Prompt coach': 'Review patterns in the prompts you chose to analyze.',
+  'Personal history': 'Explore the prompts and replies in your ChatGPT and Claude exports.',
   'Data sources': 'Bring your own usage records into this workspace.',
   'Team access':
     'Create a shared workspace or manage the people contributing activity.',
@@ -242,7 +245,7 @@ export function Workspace({
   onTools: () => void;
   onLogout: () => void;
 }) {
-  const [view, setView] = useState<View>('Overview'),
+  const [view, setView] = useState<View>(() => new URLSearchParams(location.search).get('view') === 'personal-history' ? 'Personal history' : 'Overview'),
     [space, setSpace] = useState(() => {
       try {
         return localStorage.getItem('llm-meter-device') === 'active' || user
@@ -333,6 +336,12 @@ export function Workspace({
     }
   }, [space]);
   function go(v: View) {
+    if (v === 'Personal history' || view === 'Personal history') {
+      const url = new URL(window.location.href);
+      if (v === 'Personal history') url.searchParams.set('view', 'personal-history');
+      else url.searchParams.delete('view');
+      window.history.replaceState(null, '', url);
+    }
     setView(v);
     setMobile(false);
   }
@@ -408,7 +417,7 @@ export function Workspace({
           <span className="breadcrumb">
             Workspace <ChevronRight size={13} /> <b>{view}</b>
           </span>
-          <label className="space-picker">
+          {view === 'Personal history' ? <span className="space-picker">This browser</span> : <label className="space-picker">
             <Boxes size={16} />
             <span className="sr-only">Select workspace</span>
             <select
@@ -427,14 +436,14 @@ export function Workspace({
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
         </header>
         <main id="usage-main" className="ux-main">
           <div className="view-title">
             <div>
               <div className="context-label">
                 <i />
-                {space === 'demo'
+                {view === 'Personal history' ? 'Private to this browser' : space === 'demo'
                   ? 'Sample data'
                   : space === 'device'
                     ? 'Device workspace'
@@ -453,7 +462,7 @@ export function Workspace({
               </button>
             )}
           </div>
-          {spaceError && (
+          {view !== 'Personal history' && spaceError && (
             <p className="notice" role="status">
               {spaceError}{' '}
               <button
@@ -468,8 +477,7 @@ export function Workspace({
               </button>
             </p>
           )}
-          {isReport && (
-            <>
+          {(isReport || view === 'Personal history') && (
               <div className="filters">
                 <div className="segments" aria-label="Calendar period">
                   {(['Hour', 'Day', 'Month', 'Year'] as Period[]).map((p) => (
@@ -513,6 +521,8 @@ export function Workspace({
                   </button>
                 </div>
               </div>
+          )}
+          {isReport && (<>
               <div className="filter-chips">
                 {Object.entries(filters).map(([k, v]) => (
                   <button
@@ -786,6 +796,8 @@ export function Workspace({
               )}
             </>
           )}
+          {view === 'Personal history' && <PersonalHistory from={from} to={to} period={period} onDate={setDate} />}
+          {view === 'Data sources' && <section className="ux-card import-card"><h2>Personal ChatGPT and Claude exports</h2><p>Explore visible prompt and reply estimates from your personal account, including conversations saved from mobile.</p><button className="ux-outline" onClick={() => go('Personal history')}>Import personal chat history</button></section>}
           {view === 'Data sources' && <NativeSources key={'native-'+space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && <BrowserConnector key={space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && (
