@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "llm-meter",
+  "version": "1.0.0",
+  "description": "Read provider-reported input tokens, output tokens, credits and usage spend for connected enterprise workspaces."
+}

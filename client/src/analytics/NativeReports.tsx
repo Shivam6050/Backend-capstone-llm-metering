@@ -266,6 +266,7 @@ export function NativeSources({
       )}
       <details>
         <summary>Install the LLM Meter plugin in a supported AI app</summary>
+        <p><a href="/llm-meter-plugin.zip" download>Download the native plugin ZIP</a> for a workspace that supports plugin uploads.</p>
         <p>
           In ChatGPT’s custom plugin settings or Claude’s custom connectors, add
           this remote MCP URL. Choose OAuth with automatic client registration.

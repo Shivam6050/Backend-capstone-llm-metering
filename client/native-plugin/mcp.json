@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "llm-meter": {
+      "type": "streamable-http",
+      "url": "https://backend-capstone-llm-metering-pied.vercel.app/api/v1/native/mcp"
+    }
+  }
+}
