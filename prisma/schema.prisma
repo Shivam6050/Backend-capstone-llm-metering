@@ -143,6 +143,8 @@ model WorkSpace {
   seats     WorkSeat[]
   events    WorkEvent[]
   browserKeys BrowserKey[]
+  nativeSources NativeSource[]
+  nativeGrants NativeGrant[]
   browserPrompts BrowserPrompt[]
   collectors WorkCollector[]
   @@index([ownerId])
@@ -217,4 +219,25 @@ model BrowserPrompt {
   space      WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   @@unique([spaceId, actorId, eventId])
   @@index([spaceId, time])
+}
+
+model NativeSource {
+  spaceId     String
+  provider    String
+  externalId  String
+  encryptedKey String
+  space       WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  @@id([spaceId, provider])
+}
+
+model NativeGrant {
+  codeHash     String @id
+  tokenHash    String? @unique
+  expiresAt    DateTime
+  spaceId      String
+  ownerId      String
+  callback     String
+  challenge    String
+  space        WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  @@index([spaceId])
 }

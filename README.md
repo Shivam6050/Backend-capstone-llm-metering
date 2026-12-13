@@ -4,6 +4,18 @@ LLM Meter shows individual and team AI usage by hour, day, month and year. Explo
 
 [Open the dashboard](https://backend-capstone-llm-metering-pied.vercel.app/) · [Product, system design and collector setup](docs/usage-workspaces.md) · [CI runs](https://github.com/Shivam6050/Backend-capstone-llm-metering/actions/workflows/ci.yml)
 
+### Native ChatGPT and Claude reporting
+
+Open **Data sources → Native app usage** as a workspace owner. Connect an eligible ChatGPT workspace with its workspace ID and a ChatGPT Admin key scoped to `enterprise.analytics.usage.read`. For an eligible Claude Enterprise organization use an Analytics key scoped to `read:analytics`. The server tests the reporting endpoints before saving the credential with AES-256-GCM encryption. Both sources require the backend’s configured `ENCRYPTION_KEY`.
+
+In **Overview → Native app report**, select a completed UTC day. The dashboard reads the provider at opening and every five minutes while visible. Providers retain usage while the dashboard is closed and can revise published days. The organization total is queried independently of employee rows. Input includes cache reads and applicable cache writes. Missing values stay unavailable. ChatGPT credits and native USD have separate columns. Claude amounts use discounted provider spend before credits. Seat fees and invoice reconciliation belong to the provider’s billing statement.
+
+To query this report from a compatible AI client, add the remote MCP endpoint `https://backend-capstone-llm-metering-pied.vercel.app/api/v1/native/mcp`. Select OAuth with automatic client registration, sign in to LLM Meter, and approve a workspace you own. The plugin can read reports for seven days. Revoke access in Data sources. For a separate deployment, set `NATIVE_PUBLIC_ORIGIN` to its public HTTPS origin and route the OAuth well-known discovery paths to the API.
+
+Personal ChatGPT Plus and Claude Pro do not expose a third-party accounting feed for all app conversations. Installing the plugin alone does not grant provider reporting access. Legacy estimation tools and browser prompt counts remain separate from enterprise provider records.
+
+Provider references: [ChatGPT Admin API](https://chatgpt.com/public/admin/api-reference), [Claude Usage and Cost Analytics](https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api).
+
 ### First session
 
 1. Open **Data sources**, label the workload, and optionally enable local prompt analysis.

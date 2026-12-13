@@ -53,7 +53,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'meter_llm_tokens',
-    description: 'Directly meter tokens used by an AI agent or completion into FlyRank quotas in real-time.',
+    description: 'Record caller-supplied token counts in the LLM Meter quota ledger. Use only externally measured counts. This tool cannot read native app usage or establish a provider charge.',
     inputSchema: {
       type: 'object',
       required: ['providerId', 'inputTokens', 'outputTokens'],
@@ -83,7 +83,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'estimate_prompt_cost',
-    description: 'Calculate the exact billable USD cost (with integer micro-cent precision) for a prompt across different LLM providers.',
+    description: 'Estimate API cost from supplied token counts and sample rates. The result is a planning estimate and cannot establish a native app charge.',
     inputSchema: {
       type: 'object',
       required: ['provider', 'inputTokens', 'outputTokens'],

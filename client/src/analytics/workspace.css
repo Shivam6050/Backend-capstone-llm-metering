@@ -894,3 +894,5 @@ td small {
 .browser-bars {display:flex;align-items:flex-end;gap:clamp(1px,.45vw,7px);height:72px;border-bottom:1px solid #c8d8cc;margin-top:.6rem}
 .browser-bars i {flex:1;background:#277a64;border-radius:3px 3px 0 0}
 .browser-axis {display:flex;justify-content:space-between;margin-top:.3rem}
+
+.ux-shell.native-consent {display:grid;place-items:center;padding:18px}.native-consent .ux-card {max-width:520px;display:grid;gap:14px}.import-card details {margin-block:1rem}.import-card summary {cursor:pointer;font-weight:600}

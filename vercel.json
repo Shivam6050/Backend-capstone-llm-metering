@@ -4,6 +4,7 @@
   "outputDirectory": "client/dist",
   "framework": null,
   "rewrites": [
+    { "source": "/.well-known/(.*)", "destination": "/api/index" },
     {
       "source": "/api/(.*)",
       "destination": "/api/index"
@@ -37,7 +38,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api|mcp|healthz|generate|usage|checkout|webhook|webhooks|llm-meter[.]svg|llm-meter-connector[.]zip).*)",
+      "source": "/((?![.]well-known|api|mcp|healthz|generate|usage|checkout|webhook|webhooks|llm-meter[.]svg|llm-meter-connector[.]zip).*)",
       "destination": "/index.html"
     }
   ],

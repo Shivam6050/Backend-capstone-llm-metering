@@ -13,6 +13,7 @@ import { webhookRouter } from './routes/webhook';
 import { authRouter } from './routes/authRoutes';
 import { userSubscriptionsRouter } from './routes/userSubscriptionsRoutes';
 import { exportRouter } from './routes/exportRoutes';
+import { native, nativeDiscovery } from './routes/native';
 import { mcpRouter } from './routes/mcpRoutes';
 import { workspaces, collectorRouter } from './routes/workspaces';
 
@@ -78,6 +79,8 @@ app.get('/healthz', (req, res) => {
 });
 
 // 6. Application Routes
+app.use('/.well-known', nativeDiscovery);
+app.use('/api/v1/native', native);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/collect', collectorRouter);
 app.use('/api/v1/workspaces', workspaces);

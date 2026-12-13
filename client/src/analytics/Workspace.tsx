@@ -34,6 +34,7 @@ import { Chart } from './Chart';
 import { ImportPanel } from './ImportPanel';
 import { Teams } from './Teams';
 import { CostScenario } from './CostScenario';
+import { NativeSources, NativeOverview } from './NativeReports';
 import { BrowserConnector, BrowserActivity } from './BrowserConnector';
 import { Collector } from './Collector';
 import { api, readCloud, readLocal, Space } from './storage';
@@ -607,6 +608,7 @@ export function Workspace({
                           </article>
                         ))}
                       </div>
+                      {active?.owner && <NativeOverview key={space} space={space} />}
                       {active && <BrowserActivity key={space + from} period={period} space={space} from={from} to={to} />}
                       <div className="chart-grid">
                         <Chart
@@ -784,6 +786,7 @@ export function Workspace({
               )}
             </>
           )}
+          {view === 'Data sources' && <NativeSources key={'native-'+space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && <BrowserConnector key={space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && (
             <ImportPanel

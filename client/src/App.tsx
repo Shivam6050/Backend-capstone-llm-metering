@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { NativeConsent } from './analytics/NativeReports';
 import { Workspace } from './analytics/Workspace';
 import { Header } from './components/Header';
 import { AuthModal } from './components/AuthModal';
@@ -267,7 +268,7 @@ export function App() {
 
   return (
     <div id="top" className="min-h-screen bg-background text-on-surface flex flex-col font-sans relative selection:bg-primary-container/30 selection:text-white">
-       {!billingTools && <Workspace key={user?.id ?? 'guest'} user={user} onAuth={() => setIsAuthOpen(true)} onLogout={handleLogout} onTools={() => setBillingTools(true)} />}
+       {new URLSearchParams(location.search).get('native_consent')==='1' ? <NativeConsent signed={!!user} signIn={()=>setIsAuthOpen(true)}/> : !billingTools && <Workspace key={user?.id ?? 'guest'} user={user} onAuth={() => setIsAuthOpen(true)} onLogout={handleLogout} onTools={() => setBillingTools(true)} />}
       {billingTools && <><button className="ui-button self-start m-2" onClick={()=>setBillingTools(false)}>← Usage analytics</button>
       {/* Navigation Header */}
       <Header
