@@ -52,6 +52,7 @@ jobs:
           timeout 90 bash -c 'until docker exec meter-mongo mongosh --quiet --eval "db.adminCommand({ping:1})" >/dev/null 2>&1; do sleep 1; done'
           docker exec meter-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
           timeout 90 bash -c 'until docker exec meter-mongo mongosh --quiet --eval "quit(db.hello().isWritablePrimary ? 0 : 1)"; do sleep 1; done'
+      - run: npm run db:generate
       - name: Rehearse copying and verifying the PostgreSQL fixture
         env:
           MONGODB_URI: mongodb://127.0.0.1:27017/meter_migration?replicaSet=rs0&directConnection=true
@@ -63,8 +64,8 @@ jobs:
           npm run db:copy-postgres
           npm run db:copy-postgres
           npm run db:verify-copy
+          node tests/fixtures/read-migrated.cjs
       - run: npm run db:migrate
-      - run: npm run db:generate
       - run: python3 -B tests/runtime_plugin_test.py
       - run: npm test
       - run: npm run build:server
