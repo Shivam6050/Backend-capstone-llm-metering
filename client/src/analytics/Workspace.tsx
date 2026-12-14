@@ -30,6 +30,7 @@ import {
   quantity,
   summarize,
 } from './data';
+import { RuntimeUsage } from './RuntimeUsage';
 import { PersonalHistory } from './history/PersonalHistory';
 import { Chart } from './Chart';
 import { ImportPanel } from './ImportPanel';
@@ -45,6 +46,7 @@ const nav = [
   { label: 'Overview', icon: LayoutDashboard },
   { label: 'Attribution', icon: Waypoints },
   { label: 'Prompt coach', icon: Sparkles },
+  { label: 'Runtime usage', icon: Pulse },
   { label: 'Personal history', icon: BarChart3 },
   { label: 'Data sources', icon: Database },
   { label: 'Team access', icon: UsersRound },
@@ -63,6 +65,7 @@ const descriptions: Record<View, string> = {
   Attribution:
     'Explore who used tokens, which models they used and what the work was for.',
   'Prompt coach': 'Review patterns in the prompts you chose to analyze.',
+  'Runtime usage': 'Track reported tokens across model requests, people and turns.',
   'Personal history': 'Explore the prompts and replies in your ChatGPT and Claude exports.',
   'Data sources': 'Bring your own usage records into this workspace.',
   'Team access':
@@ -245,7 +248,10 @@ export function Workspace({
   onTools: () => void;
   onLogout: () => void;
 }) {
-  const [view, setView] = useState<View>(() => new URLSearchParams(location.search).get('view') === 'personal-history' ? 'Personal history' : 'Overview'),
+  const [view, setView] = useState<View>(() => {
+    const v = new URLSearchParams(location.search).get('view');
+    return v === 'personal-history' ? 'Personal history' : v === 'runtime' ? 'Runtime usage' : 'Overview';
+  }),
     [space, setSpace] = useState(() => {
       try {
         return localStorage.getItem('llm-meter-device') === 'active' || user
@@ -336,9 +342,10 @@ export function Workspace({
     }
   }, [space]);
   function go(v: View) {
-    if (v === 'Personal history' || view === 'Personal history') {
+    {
       const url = new URL(window.location.href);
       if (v === 'Personal history') url.searchParams.set('view', 'personal-history');
+      else if (v === 'Runtime usage') url.searchParams.set('view','runtime');
       else url.searchParams.delete('view');
       window.history.replaceState(null, '', url);
     }
@@ -477,7 +484,7 @@ export function Workspace({
               </button>
             </p>
           )}
-          {(isReport || view === 'Personal history') && (
+          {(isReport || view === 'Personal history' || view === 'Runtime usage') && (
               <div className="filters">
                 <div className="segments" aria-label="Calendar period">
                   {(['Hour', 'Day', 'Month', 'Year'] as Period[]).map((p) => (
@@ -796,7 +803,9 @@ export function Workspace({
               )}
             </>
           )}
+          {view === 'Runtime usage' && <RuntimeUsage key={space} space={user && active ? space : undefined} from={from} to={to} period={period} setup={()=>go('Data sources')} />}
           {view === 'Personal history' && <PersonalHistory from={from} to={to} period={period} onDate={setDate} />}
+          {view === 'Data sources' && (user && active ? <Collector key={space} space={space} /> : <section className="ux-card import-card"><h2>Automatic runtime tracking</h2><p>Use your personal or team workspace to connect Codex hooks or the Claude Code telemetry bridge.</p>{!user && <button className="ux-primary" onClick={onAuth}>Sign in to connect a runtime</button>}<a className="ux-outline" href="/llm-meter-plugin.zip" download>Download plugin and setup guide</a></section>)}
           {view === 'Data sources' && <section className="ux-card import-card"><h2>Personal ChatGPT and Claude exports</h2><p>Explore visible prompt and reply estimates from your personal account, including conversations saved from mobile.</p><button className="ux-outline" onClick={() => go('Personal history')}>Import personal chat history</button></section>}
           {view === 'Data sources' && <NativeSources key={'native-'+space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && <BrowserConnector key={space} space={active} signed={!!user} signIn={onAuth} />}
@@ -813,9 +822,7 @@ export function Workspace({
               }}
             />
           )}
-          {view === 'Data sources' && active && (
-            <Collector key={space} space={space} />
-          )}
+
           {view === 'Team access' && (
             <Teams
               key={space}

@@ -1,6 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { exchangeTool, previewExchange } from '../services/exchangePreview';
 import { prisma } from '../db';
 import {
   requireUserAuth,
@@ -273,8 +274,11 @@ native.post(
             securitySchemes: schemes,
             _meta: { securitySchemes: schemes },
           },
+          { ...exchangeTool, _meta: {securitySchemes: exchangeTool.securitySchemes} },
         ],
       });
+    if (method === 'tools/call' && params?.name === exchangeTool.name)
+      return result(await previewExchange(params.arguments, issuer));
     if (method !== 'tools/call' || params?.name !== reportTool.name)
       return res.json({
         jsonrpc: '2.0',

@@ -47,6 +47,7 @@ jobs:
       - run: npm ci --prefix client
       - run: npm run db:migrate
       - run: npm run db:generate
+      - run: python3 -B tests/runtime_plugin_test.py
       - run: npm test
       - run: npm run build:server
       - run: npm run build:client

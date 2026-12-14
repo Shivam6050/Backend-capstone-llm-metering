@@ -3,6 +3,7 @@ import { FileArchive, Upload, X } from 'lucide-react';
 import { Chart } from '../Chart';
 import { quantity, type Period } from '../data';
 import type { HistoryRow, Source } from './parse';
+import { exchangePreview } from './exchange';
 import { clearHistory, loadHistory, saveHistory } from './store';
 
 interface Preview {
@@ -23,7 +24,23 @@ export function PersonalHistory({
   onDate: (date: Date) => void;
 }) {
   const worker = useRef<Worker | null>(null);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(() => {
+    const rows = exchangePreview(location.hash);
+    return rows ? { rows, skipped: 0 } : null;
+  });
+  const [collection,setCollection] = useState<'export'|'exchange'>(preview ? 'exchange' : 'export');
+  function clearExchangeLink() {
+    if (new URLSearchParams(location.hash.slice(1)).has('exchange'))
+      window.history.replaceState(null, '', location.pathname + location.search);
+  }
+  useEffect(() => {
+    const review = () => {
+      const rows = exchangePreview(location.hash);
+      if (rows) { setPreview({rows, skipped:0}); setCollection('exchange'); setStatus(''); }
+    };
+    window.addEventListener('hashchange', review);
+    return () => window.removeEventListener('hashchange', review);
+  }, []);
   const [phase, setPhase] = useState<'idle' | 'reading' | 'writing'>('idle');
   const [status, setStatus] = useState('');
   const [report, setReport] = useState<Report>(empty);
@@ -71,6 +88,7 @@ export function PersonalHistory({
     setStatus('');
     setConfirm(false);
     if (!files.length) return;
+    clearExchangeLink();
     try {
       const reader = new Worker(
         new URL('./history.worker.ts', import.meta.url),
@@ -105,6 +123,8 @@ export function PersonalHistory({
         '',
       );
       onDate(new Date(latest));
+      clearExchangeLink();
+      setCollection(preview.rows[0].collection ?? 'export');
       setSource('Both');
       setPreview(null);
       reload((n) => n + 1);
@@ -139,8 +159,8 @@ export function PersonalHistory({
     }
   }
   const rows = useMemo(
-    () => report.rows.filter((r) => source === 'Both' || r.provider === source),
-    [source, report],
+    () => report.rows.filter((r) => (r.collection ?? 'export') === collection && (source === 'Both' || r.provider === source)),
+    [source, report, collection],
   );
   const stats = useMemo(() => {
     let input = 0,
@@ -251,13 +271,13 @@ export function PersonalHistory({
         {preview && (
           <div className="history-preview">
             <strong>
-              Preview · {quantity(preview.rows.length)} visible messages
+              {preview.rows[0].collection ? 'Review selected exchange' : 'Preview · '+quantity(preview.rows.length)+' visible messages'}
             </strong>
-            <p>
+            {preview.rows[0].collection ? <p>{preview.rows[0].provider} · {quantity(preview.rows[0].input)} estimated input · {quantity(preview.rows[1].output)} estimated output. Saving keeps these counts in this browser.</p> : <p>
               {[...new Set(preview.rows.map((r) => r.provider))].join(' and ')}{' '}
               · {quantity(preview.skipped)} records skipped (hidden, unsupported
               or missing data).
-            </p>
+            </p>}
             <div className="collector-actions">
               <button
                 className="ux-primary"
@@ -269,7 +289,7 @@ export function PersonalHistory({
               <button
                 className="ux-outline"
                 disabled={phase !== 'idle'}
-                onClick={() => setPreview(null)}
+                onClick={() => {clearExchangeLink(); setPreview(null);}}
               >
                 Discard
               </button>
@@ -286,6 +306,7 @@ export function PersonalHistory({
         {storageError && <p role="alert">{storageError}</p>}
       </section>
       <div className="history-filter">
+        <label>History source <select aria-label="History source" value={collection} onChange={e=>setCollection(e.target.value as typeof collection)}><option value="export">Account exports</option><option value="exchange">Saved exchanges</option></select></label>
         <label>
           Provider{' '}
           <select

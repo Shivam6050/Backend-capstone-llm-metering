@@ -2,6 +2,7 @@ import { Router, Response, NextFunction } from 'express';
 import { randomBytes, createHash } from 'crypto';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { attempts, runtimeReport } from '../services/runtimeUsage';
 import { prisma } from '../db';
 import {
   requireUserAuth,
@@ -15,7 +16,8 @@ workspaces.get('/status', async (_req, res) => {
     if ((process.env.JWT_SECRET?.length ?? 0) < 32) throw Error('unconfigured');
     await prisma.$queryRaw`SELECT w.id FROM "WorkSpace" w
       JOIN "WorkSeat" s ON s."spaceId" = w.id JOIN "WorkEvent" e ON e."spaceId" = w.id
-      JOIN "WorkCollector" c ON c."spaceId" = w.id LIMIT 0`;
+      JOIN "WorkCollector" c ON c."spaceId" = w.id
+      JOIN "RuntimeAttempt" r ON r."spaceId" = w.id AND r."apiUsdMicros" IS NULL LIMIT 0`;
     res.set('Cache-Control','public, s-maxage=30').json({ready:true});
   } catch {
     res.set('Cache-Control','no-store').status(503).json({ready:false});
@@ -323,27 +325,34 @@ workspaces.delete(
   }),
 );
 export const collectorRouter = Router();
-collectorRouter.post(
-  '/',
-  route(async (req, res) => {
-    const key = req.get('Authorization')?.replace(/^Bearer /, '');
-    if (!key || !/^lmw_[a-f0-9]{64}$/.test(key)) return res.sendStatus(401);
-    const collector = await prisma.workCollector.findUnique({
-      where: { keyHash: digest(key) },
-      include: { user: { select: { name: true } } },
-    });
-    if (!collector) return res.sendStatus(401);
-    const membership = await access(collector.spaceId, collector.userId);
-    if (!membership) return res.sendStatus(403);
-    const result = await writeEvents(
-      collector.spaceId,
-      { userId: collector.userId, name: collector.user.name },
-      membership.team,
-      req.body,
-    );
-    res.json({ added: result.count });
-  }),
-);
+// Each collector key is scoped to its owner and workspace at write time.
+collectorRouter.post(['/', '/runtime'], route(async (req, res) => {
+  const key = req.get('Authorization')?.replace(/^Bearer /, '');
+  if (!key || !/^lmw_[a-f0-9]{64}$/.test(key)) return res.sendStatus(401);
+  const collector = await prisma.workCollector.findUnique({
+    where: { keyHash: digest(key) }, include: { user: { select: { name: true } } },
+  });
+  if (!collector) return res.sendStatus(401);
+  const {spaceId,userId} = collector;
+  const membership = await access(spaceId,userId);
+  if (!membership) return res.sendStatus(403);
+  if (req.path.replace(/\/$/,'') === '/runtime') {
+    const rows = attempts.parse(req.body);
+    const result = await prisma.runtimeAttempt.createMany({skipDuplicates:true,
+      data:rows.map(r=>({...r, time:new Date(r.time),spaceId,actorId:userId, person:collector.user.name,team:membership.team}))});
+    return res.json({added:result.count});
+  }
+  const result = await writeEvents(spaceId,{userId,name:collector.user.name},membership.team,req.body);
+  res.json({added:result.count});
+}));
+workspaces.get('/:space/runtime',route(async(req,res)=>{
+  const id=req.user!.userId, membership=await access(req.params.space,id);
+  if(!membership)return res.sendStatus(403);
+  const q=z.object({from:z.iso.datetime(),to:z.iso.datetime(),period:z.enum(['Hour','Day','Month','Year'])}).parse(req.query);
+  const from=new Date(q.from),to=new Date(q.to);
+  if(+to<=+from || +to-+from>366*86400000)return res.sendStatus(400);
+  res.json(await runtimeReport(req.params.space,membership.owner?null:id,from,to,q.period));
+}));
 
 workspaces.post('/:space/browser-key', route(async (req, res) => {
   const spaceId = req.params.space, userId = req.user!.userId;
@@ -402,7 +411,7 @@ workspaces.get('/:space/browser-activity', route(async (req, res) => {
     orderBy: [{ person: 'asc' }, { provider: 'asc' }],
   }), prisma.$queryRaw<{ bucket: Date; prompts: number }[]>`
     SELECT ${bucket} AS bucket, COUNT(*)::integer AS prompts FROM "BrowserPrompt"
-    WHERE "spaceId" = ${spaceId} AND "time" >= ${new Date(from)} AND "time" < ${new Date(to)}
+    WHERE "spaceId" = ${spaceId} AND "time" >= (${new Date(from)}::timestamptz AT TIME ZONE 'UTC') AND "time" < (${new Date(to)}::timestamptz AT TIME ZONE 'UTC')
     ${membership.owner ? Prisma.empty : Prisma.sql`AND "actorId" = ${actorId}`}
     GROUP BY bucket ORDER BY bucket
   `]);

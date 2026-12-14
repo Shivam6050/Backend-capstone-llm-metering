@@ -3,6 +3,7 @@ import { Unzip, UnzipInflate } from 'fflate';
 
 export type Source = 'ChatGPT' | 'Claude';
 export interface HistoryRow {
+  collection?: 'exchange';
   provider: Source;
   conversationId: string;
   id: string;

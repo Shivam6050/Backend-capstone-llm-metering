@@ -266,6 +266,7 @@ export function NativeSources({
       )}
       <details>
         <summary>Install the LLM Meter plugin in a supported AI app</summary>
+        <p>For a selected personal exchange, ask the connector to “save this exchange to LLM Meter”. Review the selected text in chat, then open its link and confirm the estimates in Personal history.</p>
         <p><a href="/llm-meter-plugin.zip" download>Download the native plugin ZIP</a> for a workspace that supports plugin uploads.</p>
         <p>
           In ChatGPT’s custom plugin settings or Claude’s custom connectors, add

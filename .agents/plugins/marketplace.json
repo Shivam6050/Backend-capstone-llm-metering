@@ -1,0 +1,10 @@
+{
+  "name": "llm-meter-tools",
+  "interface": {"displayName": "LLM Meter"},
+  "plugins": [{
+    "name": "llm-meter",
+    "source": {"source": "local", "path": "./client/native-plugin"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_USE"},
+    "category": "Productivity"
+  }]
+}

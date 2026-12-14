@@ -146,6 +146,7 @@ model WorkSpace {
   nativeSources NativeSource[]
   nativeGrants NativeGrant[]
   browserPrompts BrowserPrompt[]
+  runtimeAttempts RuntimeAttempt[]
   collectors WorkCollector[]
   @@index([ownerId])
 }
@@ -240,4 +241,27 @@ model NativeGrant {
   challenge    String
   space        WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   @@index([spaceId])
+}
+
+model RuntimeAttempt {
+  spaceId String
+  actorId String
+  source String
+  eventId String
+  turnId String?
+  time DateTime
+  person String
+  team String
+  model String
+  status String
+  input Int?
+  output Int?
+  cacheRead Int?
+  cacheWrite Int?
+  reasoning Int?
+  apiUsdMicros Int?
+  space WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  @@id([spaceId, actorId, source, eventId])
+  @@index([spaceId, time])
+  @@index([spaceId, actorId, time])
 }

@@ -28,14 +28,17 @@ export function Collector({ space }: { space: string }) {
   return (
     <section className="ux-card import-card">
       <div className="ux-card-title">
-        <h2>Continuous CLI collection</h2>
+        <h2>Connect a runtime</h2>
         <Radio size={20} />
       </div>
       <p>
-        Send new sessions from your computer as you work. The key can only
-        submit activity to this workspace as you.
+        Download the plugin and use a collector key to submit usage as yourself to this workspace. Generating a replacement disconnects clients using the old key.
       </p>
-      <div className="collector-actions">
+      <p><a href="/llm-meter-plugin.zip" download>Download plugin and setup guide</a></p>
+      <details><summary>Codex, ChatGPT Work and Claude Code setup</summary>
+        <p>Unzip the package and open SETUP.md. Set <code>LLM_METER_KEY</code> in the runtime environment. In a hook-capable Codex runtime, install the plugin and enable its hooks. In Claude Code, start the included local telemetry bridge and point the logs exporter at it.</p>
+        <p>Open <a href="/?view=runtime">Runtime usage</a> after your first request. Prompt coaching is off until you enable it on your computer.</p>
+      </details><div className="collector-actions">
         <button
           className="ux-primary"
           disabled={busy}
@@ -63,7 +66,7 @@ export function Collector({ space }: { space: string }) {
         </label>
       )}
       <p>
-        From a local checkout, run <code>npm ci</code>, set{' '}
+        For the session-file collector, use a local checkout. Run <code>npm ci</code>, set{' '}
         <code>LLM_METER_KEY</code> in your terminal environment, then run the
         collector on a session directory you choose.
       </p>
