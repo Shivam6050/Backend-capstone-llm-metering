@@ -45,15 +45,15 @@ Open the extension on a chat tab and select **Suggest a rewrite**. Review its wo
 
 ## Quickstart
 
-Install Docker with Compose. Copy `.env.example` to `.env`, set a PostgreSQL password, and put the same password in both database URLs. URL-encode it in each URL if it contains reserved characters. Generate independent values for `JWT_SECRET` and `ENCRYPTION_KEY` using the command in the example.
+Install Docker with Compose. Copy `.env.example` to `.env`. Compose starts a local MongoDB replica set. Generate independent values for `JWT_SECRET` and `ENCRYPTION_KEY` using the command in the example.
 
 ```sh
 docker compose up --build --wait
 ```
 
-Open [localhost:3000](http://localhost:3000), create an account, and open the dashboard. The app applies PostgreSQL migrations at startup and the migrations initialize the Free and Pro plans.
+Open [localhost:3000](http://localhost:3000), create an account, and open the dashboard. Startup creates MongoDB indexes and initializes the Free and Pro plans.
 
-For local development outside the application container, use Node.js 22.12+ and an isolated PostgreSQL database. `docker compose up -d db` starts the database alone.
+For local development outside the application container, use Node.js 22.12+ and an isolated MongoDB 7+ replica set. `docker compose up -d db` starts the database alone.
 
 ```sh
 npm ci
@@ -95,7 +95,7 @@ Set `APP_BASE_URL`, a Stripe test secret, a recurring test Price ID, and a Strip
 
 ## Testing
 
-Use a separate PostgreSQL test database. Set `NODE_ENV=test`, `DATABASE_URL`, `JWT_SECRET`, and `ENCRYPTION_KEY` for the test run.
+Use a separate MongoDB replica set test database. Set `NODE_ENV=test`, `MONGODB_URI`, `JWT_SECRET`, and `ENCRYPTION_KEY` for the test run.
 
 ```sh
 npm run db:generate
@@ -104,14 +104,11 @@ npm test
 npm run build
 ```
 
-GitHub Actions uses a PostgreSQL service and runs the database tests, production builds, Docker build, and dependency audits. Tests use fixtures for Stripe and OpenAI upstream responses.
+GitHub Actions runs the application tests against MongoDB and checks the migration against a PostgreSQL fixture, followed by production builds, Docker build, and dependency audits. Tests use fixtures for Stripe and OpenAI upstream responses.
 
 ## Updating an existing deployment
 
-- Back up PostgreSQL. For a database created with `prisma db push` before migrations were added, compare its schema against `20261209000000_initial`. Once it matches that baseline, run `npx prisma migrate resolve --applied 20261209000000_initial`, then `npm run db:migrate`. A fresh database only needs `npm run db:migrate`.
-- Run migrations in the database release job, or set DIRECT_URL (or the MIGRATION_DATABASE_URL override) to a direct PostgreSQL connection to enable migrations during Vercel production builds. Set DATABASE_URL, JWT_SECRET and ENCRYPTION_KEY in the deployment environment.
-- Replace any previously committed or default secrets before deploying. Changing the JWT secret invalidates existing sessions. Keys encrypted by the old configuration must be re-entered under the new encryption key. Existing Google sign-in users can recover access through password reset once SMTP is configured.
-- Legacy SQLite deployments require an explicit data migration into PostgreSQL. Legacy demo tenant IDs are no longer accepted as account credentials. Older simulator idempotency keys should be retired after updating.
+Follow the [MongoDB cutover guide](docs/mongodb-cutover.md) before switching an existing deployment. Keep the original JWT and encryption secrets to retain session and provider credential access.
 
 ### Personal ChatGPT Plus and Claude Pro history
 

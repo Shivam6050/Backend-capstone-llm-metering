@@ -14,6 +14,7 @@ COPY prisma/ ./prisma/
 RUN npm ci
 COPY tsconfig.json ./
 COPY src/ ./src/
+COPY scripts/ ./scripts/
 COPY --from=client-builder /app/client/dist ./client/dist
 RUN npm run db:generate && npm run build:server
 

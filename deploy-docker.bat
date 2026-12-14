@@ -22,7 +22,7 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo [2/3] Starting LLM Meter, PostgreSQL and Redis...
+echo [2/3] Starting LLM Meter, MongoDB and Redis...
 docker compose up -d --wait
 if errorlevel 1 exit /b 1
 

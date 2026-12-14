@@ -6,7 +6,7 @@ services:
     env_file: .env
     environment:
       PORT: 3000
-      DATABASE_URL: ${COMPOSE_DATABASE_URL:?Set COMPOSE_DATABASE_URL in .env}
+      MONGODB_URI: "mongodb://db:27017/llm_meter?replicaSet=rs0&directConnection=true"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
       REDIS_URL: redis://redis:6379
@@ -22,23 +22,20 @@ services:
       retries: 3
 
   db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: llm_meter
-      POSTGRES_USER: llm_meter
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:27017:27017"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U llm_meter -d llm_meter"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { if(db.hello().isWritablePrimary) quit(0); rs.status() } catch(e) { if(e.code===94) rs.initiate({_id:'rs0',members:[{_id:0,host:'db:27017'}]}); } quit(1)"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 30
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mongo_data:/data/db
 
   redis:
     image: redis:7-alpine
 
 volumes:
-  postgres_data:
+  mongo_data:

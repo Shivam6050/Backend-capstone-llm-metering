@@ -12,8 +12,10 @@
     "db:generate": "prisma generate",
     "seed": "ts-node src/scripts/seed.ts",
     "test": "vitest run",
-    "db:migrate": "prisma migrate deploy",
-    "collect": "ts-node --transpile-only scripts/collect.ts"
+    "db:migrate": "node scripts/mongo-schema.cjs",
+    "collect": "ts-node --transpile-only scripts/collect.ts",
+    "db:copy-postgres": "node scripts/copy-postgres.cjs",
+    "db:verify-copy": "node scripts/copy-postgres.cjs --verify-only"
   },
   "dependencies": {
     "@prisma/client": "^5.10.2",
@@ -29,6 +31,7 @@
     "helmet": "^7.1.0",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.22.0",
     "nodemailer": "^10.6.5",
     "pdfkit": "^0.20.2",
     "stripe": "^14.19.0",
@@ -43,6 +46,7 @@
     "@types/jsonwebtoken": "^9.0.6",
     "@types/node": "^20.11.24",
     "@types/supertest": "^6.0.2",
+    "pg": "^8.23.1",
     "prisma": "^5.10.2",
     "supertest": "^6.3.4",
     "ts-node": "^10.9.2",

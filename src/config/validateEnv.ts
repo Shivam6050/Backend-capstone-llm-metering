@@ -31,10 +31,10 @@ const ENV_RULES: EnvRule[] = [
     description: 'JWT signing secret (minimum 32 characters, cryptographically random)',
   },
   {
-    key: 'DATABASE_URL',
+    key: 'MONGODB_URI',
     required: true,
     insecureDefaults: [],
-    description: 'Database connection string (PostgreSQL)',
+    description: 'Database connection string (MongoDB replica set)',
   },
   {
     key: 'NODE_ENV',

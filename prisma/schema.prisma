@@ -4,12 +4,12 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url       = env("DATABASE_URL")
+  provider = "mongodb"
+  url       = env("MONGODB_URI")
 }
 
 model User {
-  id                String    @id @default(uuid())
+  id                String    @id @map("_id") @default(uuid())
   name              String
   email             String    @unique
   passwordHash      String
@@ -26,7 +26,7 @@ model User {
 }
 
 model UserSubscription {
-  id                    String    @id @default(uuid())
+  id                    String    @id @map("_id") @default(uuid())
   userId                String
   providerId            String    // "openai" | "claude" | "groq" | "deepseek" | "gemini" | "custom"
   providerName          String
@@ -49,7 +49,7 @@ model UserSubscription {
 }
 
 model Plan {
-  id            String   @id // "Free" | "Pro"
+  id            String   @id @map("_id") // "Free" | "Pro"
   name          String
   apiCallsLimit Int
   tokensLimit   Int
@@ -60,11 +60,12 @@ model Plan {
 }
 
 model Tenant {
-  id               String   @id
+  id               String   @id @map("_id")
   name             String
   email            String   @unique
   planId           String
   status           String   @default("active") // "active" | "past_due" | "canceled" | "unpaid"
+  meterRevision Int @default(0)
   stripeCustomerId String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -76,7 +77,7 @@ model Tenant {
 }
 
 model Subscription {
-  id                   String   @id @default(uuid())
+  id                   String   @id @map("_id") @default(uuid())
   tenantId             String
   stripeSubscriptionId String   @unique
   stripePriceId        String
@@ -90,7 +91,7 @@ model Subscription {
 }
 
 model UsageEvent {
-  id                String   @id @default(uuid())
+  id                String   @id @map("_id") @default(uuid())
   tenantId          String
   provider          String   @default("openai") // "openai" | "claude" | "groq" | "deepseek" | "gemini"
   type              String   // "api_call" | "ai_tokens"
@@ -114,7 +115,7 @@ model UsageEvent {
 }
 
 model IdempotencyRecord {
-  id           String   @id @default(uuid())
+  id           String   @id @map("_id") @default(uuid())
   key          String
   tenantId     String
   endpoint     String
@@ -129,13 +130,13 @@ model IdempotencyRecord {
 }
 
 model ProcessedWebhookEvent {
-  id          String   @id
+  id          String   @id @map("_id")
   eventType   String
   processedAt DateTime @default(now())
 }
 
 model WorkSpace {
-  id        String @id @default(uuid())
+  id        String @id @map("_id") @default(uuid())
   ownerId   String
   name      String
   personal  Boolean @default(false)
@@ -152,7 +153,7 @@ model WorkSpace {
 }
 
 model WorkSeat {
-  id          String @id @default(uuid())
+  id          String @id @map("_id") @default(uuid())
   spaceId     String
   label       String
   userId      String?
@@ -165,7 +166,7 @@ model WorkSeat {
 }
 
 model WorkEvent {
-  id       String @id @default(uuid())
+  id       String @id @map("_id") @default(uuid())
   spaceId  String
   actorId  String
   person   String
@@ -188,7 +189,7 @@ model WorkEvent {
 }
 
 model WorkCollector {
-  id          String @id @default(uuid())
+  id          String @id @map("_id") @default(uuid())
   spaceId     String
   userId      String
   keyHash     String @unique
@@ -198,7 +199,7 @@ model WorkCollector {
 }
 
 model BrowserKey {
-  id      String @id @default(uuid())
+  id      String @id @map("_id") @default(uuid())
   spaceId String
   userId  String
   keyHash String @unique
@@ -208,7 +209,7 @@ model BrowserKey {
 }
 
 model BrowserPrompt {
-  id         String @id @default(uuid())
+  id         String @id @map("_id") @default(uuid())
   eventId    String
   spaceId    String
   actorId    String
@@ -223,16 +224,17 @@ model BrowserPrompt {
 }
 
 model NativeSource {
+  id String @id @map("_id") @default(uuid())
   spaceId     String
   provider    String
   externalId  String
   encryptedKey String
   space       WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  @@id([spaceId, provider])
+  @@unique([spaceId, provider])
 }
 
 model NativeGrant {
-  codeHash     String @id
+  codeHash     String @id @map("_id")
   tokenHash    String? @unique
   expiresAt    DateTime
   spaceId      String
@@ -244,6 +246,7 @@ model NativeGrant {
 }
 
 model RuntimeAttempt {
+  id String @id @map("_id") @default(uuid())
   spaceId String
   actorId String
   source String
@@ -261,7 +264,7 @@ model RuntimeAttempt {
   reasoning Int?
   apiUsdMicros Int?
   space WorkSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  @@id([spaceId, actorId, source, eventId])
+  @@unique([spaceId, actorId, source, eventId])
   @@index([spaceId, time])
   @@index([spaceId, actorId, time])
 }

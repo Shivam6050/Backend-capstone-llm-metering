@@ -13,7 +13,6 @@ describe('OpenAI provider-reported usage import', () => {
   beforeAll(async () => {
     await prisma.user.createMany({
       data: [userId, otherId].map((id) => ({ id, email: `${id}@test.example`, name: id, passwordHash: 'unused' })),
-      skipDuplicates: true,
     });
     await prisma.userSubscription.create({
       data: {

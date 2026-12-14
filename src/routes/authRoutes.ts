@@ -68,7 +68,7 @@ authRouter.post('/signup', validateRequest(signupSchema), async (req: UserAuthen
     const errCode = err.code || 'SIGNUP_FAILED';
     let msg = err.message || 'Signup failed';
     if (err.code === 'P2021' || err.code === 'P1001' || err.code === 'P1003') {
-      msg = 'Database tables not initialized. Please run npm run db:migrate or check DATABASE_URL.';
+      msg = 'Database tables not initialized. Please run npm run db:migrate or check MONGODB_URI.';
     }
     return res.status(400).json({
       success: false,
@@ -103,7 +103,7 @@ authRouter.post('/login', validateRequest(loginSchema), async (req: UserAuthenti
     const statusCode = errCode === 'USER_NOT_FOUND' ? 404 : 401;
     let msg = err.message || 'Login failed';
     if (err.code === 'P2021' || err.code === 'P1001' || err.code === 'P1003') {
-      msg = 'Database tables not initialized. Please run npm run db:migrate or check DATABASE_URL.';
+      msg = 'Database tables not initialized. Please run npm run db:migrate or check MONGODB_URI.';
     }
     return res.status(statusCode).json({
       success: false,

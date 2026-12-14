@@ -187,7 +187,7 @@ native.post(
     const result = await prisma.nativeGrant.updateMany({
       where: {
         codeHash: hash(v.code),
-        tokenHash: null,
+        OR:[{tokenHash:null},{tokenHash:{isSet:false}}],
         expiresAt: { gt: new Date() },
         callback: v.redirect_uri,
         challenge: createHash('sha256')
