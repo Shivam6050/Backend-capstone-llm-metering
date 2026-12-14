@@ -65,6 +65,13 @@ jobs:
           npm run db:copy-postgres
           npm run db:verify-copy
           node tests/fixtures/read-migrated.cjs
+          VERCEL_ENV=production node scripts/vercel-migrate.cjs
+          psql -X -v ON_ERROR_STOP=1 "$POSTGRES_SOURCE_URL" -c 'UPDATE "UsageEvent" SET "costMicroCents" = 318'
+          if npm run db:verify-copy; then echo "Expected changed billing data to fail verification"; exit 1; fi
+          if VERCEL_ENV=production node scripts/vercel-migrate.cjs; then echo "Expected release to be blocked"; exit 1; fi
+          psql -X -v ON_ERROR_STOP=1 "$POSTGRES_SOURCE_URL" -c 'UPDATE "UsageEvent" SET "costMicroCents" = 317'
+          npm run db:verify-copy
+          VERCEL_ENV=production node scripts/vercel-migrate.cjs
       - run: npm run db:migrate
       - run: python3 -B tests/runtime_plugin_test.py
       - run: npm test

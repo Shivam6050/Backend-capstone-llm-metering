@@ -11,12 +11,12 @@ if (process.env.VERCEL_ENV === 'production') {
           .findOne({ _id: 'schema', version: 1 }))
       )
         throw Error('Initialize MongoDB before promoting this build.');
-      if (
-        /^postgres(?:ql)?:/.test(process.env.DATABASE_URL || '') &&
-        !(await db
-          .collection('_meter_import')
-          .findOne({ _id: 'postgres', state: 'verified' }))
-      )
+      const migration = await db
+        .collection('_meter_import')
+        .findOne({ _id: 'postgres' });
+      const requiresMigration =
+        migration || /^postgres(?:ql)?:/.test(process.env.DATABASE_URL || '');
+      if (requiresMigration && migration?.state !== 'verified')
         throw Error(
           'Verify the PostgreSQL data copy before promoting this build.',
         );

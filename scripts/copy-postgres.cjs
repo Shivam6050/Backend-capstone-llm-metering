@@ -35,6 +35,13 @@ async function transfer() {
   try {
     await pg.connect();
     await pg.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const requestedSchema = new URL(source).searchParams.get('schema');
+    if (requestedSchema) {
+      await pg.query(
+        "SELECT set_config('search_path', quote_ident($1), true)",
+        [requestedSchema],
+      );
+    }
     const identity = (
       await pg.query(
         'SELECT current_database() AS name,current_schema() AS schema',
@@ -61,6 +68,11 @@ async function transfer() {
         source: fingerprint,
       });
     }
+    // Invalidate any earlier approval before a repeat copy or verification.
+    await manifest.updateOne(
+      { _id: 'postgres', source: fingerprint },
+      { $set: { state: 'copying' }, $unset: { verifiedAt: '' } },
+    );
     if (!verifyOnly) await install(db);
     for (const name of Object.keys(collections)) {
       // Table identifiers come exclusively from the versioned schema above.
@@ -101,13 +113,11 @@ async function transfer() {
       console.log(name + ': ' + count + ' records verified');
     }
     await pg.query('COMMIT');
-    if (!verifyOnly) {
-      await manifest.updateOne(
-        { _id: 'postgres' },
-        { $set: { state: 'verified', verifiedAt: new Date() } },
-      );
-      await ready(db);
-    }
+    if (!verifyOnly) await ready(db);
+    await manifest.updateOne(
+      { _id: 'postgres' },
+      { $set: { state: 'verified', verifiedAt: new Date() } },
+    );
   } finally {
     await Promise.allSettled([pg.end(), mongo.close()]);
   }
