@@ -48,8 +48,14 @@ async function checkSource() {
     try {
       pg = new Client({ connectionString: uri, connectionTimeoutMillis: 6000, query_timeout: 6000 });
       await pg.connect();
-      await pg.query('SELECT 1');
+      await pg.query('BEGIN READ ONLY');
       console.log('Legacy PostgreSQL connection succeeded using ' + key + '.');
+      try {
+        await require('./production-copy.cjs').inspectSource(pg, uri);
+      } catch (error) {
+        console.warn(error.message.startsWith('Missing source tables:') ? error.message : 'Source table preflight failed.');
+      }
+      await pg.query('ROLLBACK');
       return;
     } catch {
       console.warn('Legacy PostgreSQL connection failed using ' + key + '.');
