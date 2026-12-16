@@ -40,7 +40,7 @@ This project delivers a **correct-by-construction, production-grade backend bill
 The system is designed with strict separation of concerns into three distinct layers:
 - **HTTP/API Gateway Layer**: Handles security headers (Helmet), rate limiting, Zod payload validation, and tenant extraction.
 - **Domain & Business Logic Layer**: Executes idempotency deduplication, quota boundary checks, micro-cent cost calculations, and subscription state transitions.
-- **Data Persistence Layer**: Manages relational entities in SQLite / PostgreSQL via Prisma ORM.
+- **Data Persistence Layer**: Stores application data in MongoDB using Prisma and the native Node.js driver.
 
 ### Architecture Overview
 
@@ -77,7 +77,7 @@ The system is designed with strict separation of concerns into three distinct la
                                            │
                                            ▼
 ┌───────────────────────────────────────────────────────────────────────────────────┐
-│                            Persistence Layer (SQLite / Postgres)                  │
+│                            Persistence Layer (MongoDB replica set)                │
 │   Tenants | Plans | Subscriptions | UsageEvents | IdempotencyRecords               │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -291,7 +291,8 @@ Follow this step-by-step transcript during live evaluations or interviews:
 npm install
 
 # Initialize database schema and generate Prisma Client
-npm run db:push
+npm run db:generate
+npm run db:migrate
 
 # Seed database with initial plans and demo tenants
 npm run seed

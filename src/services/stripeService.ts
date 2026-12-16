@@ -1,3 +1,4 @@
+import { billingTransaction } from '../mongo';
 import Stripe from 'stripe';
 import { ENV } from '../config/env';
 import { prisma } from '../db';
@@ -58,18 +59,16 @@ export async function handleStripeWebhook(payload: Buffer, signature: string): P
   if (!subscriptionId) return { status: 200, message: 'Event ignored' };
   const subId = subscriptionId;
 
-  return prisma.$transaction(async (tx) => {
+  return billingTransaction(async (tx) => {
     // A duplicate delivery waits for the first transaction. Rollback makes the event retriable.
-    const inserted = await tx.processedWebhookEvent.createMany({
-      data: [{ id: event.id, eventType }],
-      skipDuplicates: true,
-    });
-    if (!inserted.count) return { status: 200, message: 'Event already processed' };
+    if (await tx.processedWebhookEvent.findUnique({where:{id:event.id}}))
+      return {status:200,message:'Event already processed'};
+    await tx.processedWebhookEvent.create({data:{id:event.id,eventType}});
 
     const existing = await tx.subscription.findUnique({ where: { stripeSubscriptionId: subId } });
     const tenantId = existing?.tenantId || tenantHint;
     if (!tenantId) return { status: 200, message: 'Subscription has no tenant mapping' };
-    await tx.$queryRaw`SELECT "id" FROM "Tenant" WHERE "id" = ${tenantId} FOR UPDATE`;
+    await tx.tenant.update({where:{id:tenantId},data:{meterRevision:{increment:1}}});
 
     // Read Stripe's current state after locking so late deliveries cannot restore old status.
     const subscription = await stripe.subscriptions.retrieve(subId);
@@ -99,5 +98,9 @@ export async function handleStripeWebhook(payload: Buffer, signature: string): P
       },
     });
     return { status: 200, message: 'Event processed successfully' };
-  }, { timeout: 30000 });
+  }).catch(async error => {
+    if ((error as {code?:string}).code==='P2002' && await prisma.processedWebhookEvent.findUnique({where:{id:event.id}}))
+      return {status:200,message:'Event already processed'};
+    throw error;
+  });
 }

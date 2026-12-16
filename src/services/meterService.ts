@@ -1,3 +1,4 @@
+import { billingTransaction } from '../mongo';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
@@ -42,9 +43,9 @@ export async function recordUsageEvent(params: MeterRecordParams): Promise<Meter
     source, model, providerRequestId, subscriptionId,
   })).digest('hex');
 
-  return prisma.$transaction(async (tx) => {
+  return billingTransaction(async (tx) => {
     // All writes for a tenant wait for the previous transaction to commit.
-    await tx.$queryRaw`SELECT "id" FROM "Tenant" WHERE "id" = ${tenantId} FOR UPDATE`;
+    await tx.tenant.update({where:{id:tenantId},data:{meterRevision:{increment:1}}});
     if (idempotencyKey) {
       const existing = await tx.idempotencyRecord.findUnique({
         where: { tenantId_key: { tenantId, key: idempotencyKey } },

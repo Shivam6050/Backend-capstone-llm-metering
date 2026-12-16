@@ -6,13 +6,13 @@ An individual opens a time range, finds the workload or model that consumed the 
 
 ## System design
 
-The browser reads a Claude Code or Codex CLI JSONL session, or a normalized JSON export. It discards message bodies, paths, and tool results before persistence. Optional prompt analysis runs on the device and saves a small category and a rule flag. Device mode stores events in IndexedDB. Signed-in users can create a shared PostgreSQL workspace and issue expiring, single-use invitations. Membership binds to the signed-in account when redeemed. Owners read the team; members read and write their own activity. Each event records a stable source ID, UTC time, source, model, attributed member, workload, input/output/cached tokens and optional reported USD. A unique key prevents import retries from changing totals.
+The browser reads a Claude Code or Codex CLI JSONL session, or a normalized JSON export. It discards message bodies, paths, and tool results before persistence. Optional prompt analysis runs on the device and saves a small category and a rule flag. Device mode stores events in IndexedDB. Signed-in users can create a shared MongoDB workspace and issue expiring, single-use invitations. Membership binds to the signed-in account when redeemed. Owners read the team; members read and write their own activity. Each event records a stable source ID, UTC time, source, model, attributed member, workload, input/output/cached tokens and optional reported USD. A unique key prevents import retries from changing totals.
 
 Reports use UTC calendar boundaries and read only the selected interval. Cloud reads use cursor pagination. Cached input is a subset of input. A missing charge stays unknown; subscription seat prices and observed per-event costs answer different questions. The sample workspace is separate from real activity. Older subscription, simulator and verified OpenAI import tools remain available through Billing tools.
 
 ## Operation and scope
 
-Vercel production builds apply migrations when DIRECT_URL (or the MIGRATION_DATABASE_URL override) is configured as a direct connection. Otherwise deploy the schema separately with npm run db:migrate. Preview builds skip migrations. Other hosts can run `npm run db:migrate` against the intended database. The public demo and private device mode run without server credentials. Files selected by employees or normalized events submitted by their instrumentation supply the coverage. Browser chat histories, provider invoices and organization-wide seat polling require separate provider-specific integrations.
+Production uses a MongoDB replica set. Follow the [cutover guide](mongodb-cutover.md) for an existing deployment. The public demo and private device mode run without server credentials. Files selected by employees or normalized events submitted by their instrumentation supply the coverage. Browser chat histories, provider invoices and organization-wide seat polling require separate provider-specific integrations.
 
 The normalized file format is an array of events, each with id, time (ISO with timezone), provider, model, input and output. Optional fields are cached, usd, task, and prompt. The import dialog supplies an example. Per-request data is needed for hourly resolution. Avoid representing a daily rollup as one request. Imported data is user supplied.
 
@@ -32,7 +32,7 @@ Sign in, select a workspace, open Data sources and generate a personal collector
 | Include cached tokens in input once and deduplicate by source ID | Cache hits, replayed exports and repeated cumulative snapshots should not inflate the graph. |
 | Store prompt flags and optional workload suggestions | Employees can enable coaching without sending their prompt text or repository content to their manager. |
 | Use explainable pattern rules and user-supplied scenario prices | Users can inspect the basis for a suggestion. Any cost reduction depends on the model rate, prompt changes and subscription terms. |
-| Use device storage for local use and PostgreSQL for shared workspaces | Individuals can start immediately; team data persists across machines behind membership checks. |
+| Use device storage for local use and MongoDB for shared workspaces | Individuals can start immediately; team data persists across machines behind membership checks. |
 | Keep the primary charts flat and responsive | Bars, labels, and rankings remain comparable on small screens and can be explored with a keyboard. |
 
 ### Existing Supabase installations

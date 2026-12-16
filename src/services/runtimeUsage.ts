@@ -1,6 +1,6 @@
-import { Prisma } from '@prisma/client';
+import { Document } from 'mongodb';
+import { database, utcBucket } from '../mongo';
 import { z } from 'zod';
-import { prisma } from '../db';
 
 const count = z.number().int().min(0).max(2_000_000_000).nullable();
 export const attempts = z
@@ -45,26 +45,152 @@ export async function runtimeReport(
   to: Date,
   period: 'Hour' | 'Day' | 'Month' | 'Year',
 ) {
-  const where = Prisma.sql`FROM "RuntimeAttempt" WHERE "spaceId" = ${spaceId} AND time >= (${from}::timestamptz AT TIME ZONE 'UTC') AND time < (${to}::timestamptz AT TIME ZONE 'UTC')
-    ${member === null ? Prisma.empty : Prisma.sql`AND "actorId" = ${member}`}`;
-  const bucket =
-    period === 'Hour'
-      ? Prisma.sql`date_bin(interval '5 minutes', time, timestamp '2000-01-01')`
-      : Prisma.sql`date_trunc(${period === 'Day' ? 'hour' : period === 'Month' ? 'day' : 'month'}::text,time)`;
-  const measures = Prisma.sql`COUNT(*)::integer AS requests, COUNT(input)::integer AS measured,
-    SUM(input)::float8 AS input, SUM(output)::float8 AS output, SUM("cacheRead")::float8 AS "cacheRead",
-    SUM("cacheWrite")::float8 AS "cacheWrite", SUM(reasoning)::float8 AS reasoning, SUM("apiUsdMicros")::float8 / 1000000 AS "apiEstimate",COUNT("apiUsdMicros")::integer AS priced`;
-  const [summary, trend, people, turns] = await prisma.$transaction(
-    [
-      prisma.$queryRaw`SELECT ${measures}, COUNT(DISTINCT ("actorId",source,"turnId")) FILTER (WHERE "turnId" IS NOT NULL)::integer AS turns ${where}`,
-      prisma.$queryRaw`SELECT ${bucket} AS time,SUM(input)::float8 AS input,SUM(output)::float8 AS output ${where} AND input IS NOT NULL GROUP BY 1 ORDER BY 1`,
-      prisma.$queryRaw`SELECT person, team, source, model, ${measures} ${where}
-      GROUP BY "actorId",person,team,source,model ORDER BY SUM(input::bigint+output) DESC NULLS LAST, person, model LIMIT 50`,
-      prisma.$queryRaw`SELECT person,source,"turnId",MAX(time) AS time,${measures},COUNT(*) FILTER (WHERE status != 'completed')::integer AS interrupted
-      ${where} GROUP BY "actorId",person,source,"turnId", CASE WHEN "turnId" IS NULL THEN "eventId" ELSE '' END
-      ORDER BY MAX(time) DESC LIMIT 30`,
-    ],
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-  );
-  return { summary: (summary as unknown[])[0], trend, people, turns };
+  const fields = [
+    'input',
+    'output',
+    'cacheRead',
+    'cacheWrite',
+    'reasoning',
+    'apiUsdMicros',
+  ];
+  const sums: Document = { requests: { $sum: 1 } };
+  const projection: Document = {
+    _id: 0,
+    requests: 1,
+    measured: '$n_input',
+    priced: '$n_apiUsdMicros',
+  };
+  const empty: Document = { requests: 0, measured: 0, priced: 0, turns: 0 };
+  for (const field of fields) {
+    sums[field] = { $sum: '$' + field };
+    sums['n_' + field] = {
+      $sum: { $cond: [{ $isNumber: '$' + field }, 1, 0] },
+    };
+    const name = field === 'apiUsdMicros' ? 'apiEstimate' : field;
+    projection[name] = {
+      $cond: [
+        { $gt: ['$n_' + field, 0] },
+        field === 'apiUsdMicros'
+          ? { $divide: ['$' + field, 1000000] }
+          : '$' + field,
+        null,
+      ],
+    };
+    empty[name] = null;
+  }
+  const turnKey = { actor: '$actorId', source: '$source', turn: '$turnId' };
+  const [report] = await database()
+    .collection('RuntimeAttempt')
+    .aggregate([
+      {
+        $match: {
+          spaceId,
+          ...(member !== null && { actorId: member }),
+          time: { $gte: from, $lt: to },
+        },
+      },
+      {
+        $facet: {
+          totals: [
+            { $group: { _id: null, ...sums } },
+            { $project: projection },
+          ],
+          uniqueTurns: [
+            { $match: { turnId: { $type: 'string' } } },
+            { $group: { _id: turnKey } },
+            { $count: 'count' },
+          ],
+          trend: [
+            { $match: { input: { $type: 'number' } } },
+            {
+              $group: {
+                _id: utcBucket(period),
+                input: { $sum: '$input' },
+                output: { $sum: '$output' },
+              },
+            },
+            { $sort: { _id: 1 } },
+            { $project: { _id: 0, time: '$_id', input: 1, output: 1 } },
+          ],
+          people: [
+            {
+              $group: {
+                _id: {
+                  actor: '$actorId',
+                  person: '$person',
+                  team: '$team',
+                  source: '$source',
+                  model: '$model',
+                },
+                ...sums,
+              },
+            },
+            {
+              $project: {
+                ...projection,
+                person: '$_id.person',
+                team: '$_id.team',
+                source: '$_id.source',
+                model: '$_id.model',
+                rank: {
+                  $cond: [
+                    { $gt: ['$n_input', 0] },
+                    { $add: ['$input', '$output'] },
+                    -1,
+                  ],
+                },
+              },
+            },
+            { $sort: { rank: -1, person: 1, model: 1 } },
+            { $limit: 50 },
+            { $unset: 'rank' },
+          ],
+          turns: [
+            {
+              $group: {
+                _id: {
+                  ...turnKey,
+                  person: '$person',
+                  fallback: {
+                    $cond: [
+                      { $eq: [{ $ifNull: ['$turnId', null] }, null] },
+                      '$eventId',
+                      '',
+                    ],
+                  },
+                },
+                time: { $max: '$time' },
+                interrupted: {
+                  $sum: { $cond: [{ $ne: ['$status', 'completed'] }, 1, 0] },
+                },
+                ...sums,
+              },
+            },
+            { $sort: { time: -1 } },
+            { $limit: 30 },
+            {
+              $project: {
+                ...projection,
+                time: 1,
+                interrupted: 1,
+                person: '$_id.person',
+                source: '$_id.source',
+                turnId: { $ifNull: ['$_id.turn', null] },
+              },
+            },
+          ],
+        },
+      },
+    ])
+    .toArray();
+  return {
+    summary: {
+      ...empty,
+      ...report.totals[0],
+      turns: report.uniqueTurns[0]?.count ?? 0,
+    },
+    trend: report.trend,
+    people: report.people,
+    turns: report.turns,
+  };
 }

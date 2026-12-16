@@ -1,39 +1,72 @@
-// Preview releases must never migrate a shared production database.
-const { spawnSync } = require('node:child_process');
+// Validate the production target without changing application data.
+const { connection } = require('./mongo-schema.cjs');
 
-function migrate(url) {
-  const cli = require.resolve('prisma/build/index.js');
-  function run(args) {
-    const result = spawnSync(process.execPath, [cli, 'migrate', ...args], {
-      encoding: 'utf8',
-      env: { ...process.env, DATABASE_URL: url },
-      timeout: 90000,
-    });
-    if (result.stdout) process.stdout.write(result.stdout);
-    if (result.stderr) process.stderr.write(result.stderr);
-    if (result.error) throw result.error;
-    return result;
+function connectionFailure(error) {
+  if (error.message === 'Set MONGODB_URI with an explicit application database name.') {
+    return error.message;
   }
+  if (error.code === 18 || error.code === 8000) return 'Atlas rejected authentication. Check the database user and password.';
+  if (error.code === 13) return 'The database user lacks permission to read the application database.';
+  if (error.name === 'MongoParseError') return 'The saved MongoDB connection string has invalid syntax.';
+  if (error.name === 'MongoServerSelectionError') return 'No MongoDB server was reachable. Check Atlas cluster availability, TLS and network access from Vercel.';
+  if (['ENOTFOUND', 'ENODATA', 'ECONNREFUSED', 'ETIMEOUT'].includes(error.code)) return 'MongoDB DNS or network lookup failed (' + error.code + ').';
+  return 'Check MongoDB connectivity and database user permissions.';
+}
 
-  const initial = run(['deploy']);
-  if (initial.status === 0 || !/\bP3005\b/.test(initial.stderr + initial.stdout)) {
-    return initial.status ?? 1;
+async function validateRelease() {
+  let client;
+  try {
+    client = connection();
+    const db = client.db();
+    await db.command({ ping: 1 });
+    const schema = await db.collection('_meter_schema').findOne({ _id: 'schema', version: 1 });
+    const migration = await db.collection('_meter_import').findOne({ _id: 'postgres' });
+    console.log('MongoDB production connection and metadata read succeeded.');
+    if (!schema) return 'MongoDB schema has not been initialized. Complete the data copy before promotion.';
+    const hasPostgres = ['DATABASE_URL', 'DIRECT_URL', 'POSTGRES_SOURCE_URL', 'MIGRATION_DATABASE_URL']
+      .some(key => /^postgres(?:ql)?:/i.test(process.env[key] || ''));
+    if ((migration || hasPostgres) && migration?.state !== 'verified') {
+      return 'The PostgreSQL copy has not passed verification.';
+    }
+  } catch (error) {
+    return connectionFailure(error);
+  } finally {
+    if (client) await client.close();
   }
+}
 
-  // Older installations used db push. Only adopt a database matching the
-  // frozen initial data model, including its columns, indexes and relations.
-  const diff = run(['diff', '--from-schema-datasource', 'prisma/schema.prisma',
-    '--to-schema-datamodel', 'prisma/baselines/initial.prisma', '--exit-code']);
-  if (diff.status !== 0) {
-    console.error('Database differs from the initial migration or could not be inspected. Baseline was not recorded.');
-    return 1;
+// When release is blocked, determine whether Vercel can reach the legacy source.
+// Do not emit driver messages, connection strings or account data to build logs.
+async function checkSource() {
+  const { Client } = require('pg');
+  const checked = new Set();
+  for (const key of ['POSTGRES_SOURCE_URL', 'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'DIRECT_URL']) {
+    const uri = process.env[key];
+    if (!/^postgres(?:ql)?:\/\//i.test(uri || '') || checked.has(uri)) continue;
+    checked.add(uri);
+    let pg;
+    try {
+      pg = new Client({ connectionString: uri, connectionTimeoutMillis: 6000, query_timeout: 6000 });
+      await pg.connect();
+      await pg.query('SELECT 1');
+      console.log('Legacy PostgreSQL connection succeeded using ' + key + '.');
+      return;
+    } catch {
+      console.warn('Legacy PostgreSQL connection failed using ' + key + '.');
+    } finally {
+      if (pg) await pg.end().catch(() => {});
+    }
   }
-  if (run(['resolve', '--applied', '20261209000000_initial']).status !== 0) return 1;
-  return run(['deploy']).status ?? 1;
+  if (!checked.size) console.warn('No PostgreSQL source URI was configured for this build.');
 }
 
 if (process.env.VERCEL_ENV === 'production') {
-  const url = process.env.MIGRATION_DATABASE_URL || process.env.DIRECT_URL;
-  if (/^postgres(?:ql)?:\/\//i.test(url || '')) process.exitCode = migrate(url);
-  else console.warn('Run npm run db:migrate in the release job or configure DIRECT_URL.');
+  (async () => {
+    const problem = await validateRelease();
+    if (problem) {
+      console.error('MongoDB release check failed. ' + problem);
+      process.exitCode = 1;
+      await checkSource();
+    }
+  })().catch(() => { console.error('Production release check could not complete.'); process.exitCode = 1; });
 }

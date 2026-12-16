@@ -1,7 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { randomBytes, createHash } from 'crypto';
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
+import { database, insertNew, utcBucket } from '../mongo';
 import { attempts, runtimeReport } from '../services/runtimeUsage';
 import { prisma } from '../db';
 import {
@@ -14,10 +14,8 @@ export const workspaces = Router();
 workspaces.get('/status', async (_req, res) => {
   try {
     if ((process.env.JWT_SECRET?.length ?? 0) < 32) throw Error('unconfigured');
-    await prisma.$queryRaw`SELECT w.id FROM "WorkSpace" w
-      JOIN "WorkSeat" s ON s."spaceId" = w.id JOIN "WorkEvent" e ON e."spaceId" = w.id
-      JOIN "WorkCollector" c ON c."spaceId" = w.id
-      JOIN "RuntimeAttempt" r ON r."spaceId" = w.id AND r."apiUsdMicros" IS NULL LIMIT 0`;
+    await database().command({ping:1});
+    if (!await database().collection('_meter_schema').findOne({version:1})) throw Error('unconfigured');
     res.set('Cache-Control','public, s-maxage=30').json({ready:true});
   } catch {
     res.set('Cache-Control','no-store').status(503).json({ready:false});
@@ -151,7 +149,7 @@ workspaces.post(
         where: {
           id: seat.id,
           inviteHash,
-          userId: null,
+          OR: [{ userId: null }, {userId:{isSet:false}}],
           expiresAt: { gt: new Date() },
         },
         data: { userId, inviteHash: null },
@@ -284,9 +282,7 @@ async function writeEvents(
   body: unknown,
 ) {
   const rows = z.array(record).min(1).max(100).parse(body);
-  const result = await prisma.workEvent.createMany({
-    skipDuplicates: true,
-    data: rows.map(({ id, time, ...r }) => ({
+  const result = await insertNew('WorkEvent', rows.map(({ id, time, ...r }) => ({
       ...r,
       eventKey: id,
       time: new Date(time),
@@ -294,8 +290,7 @@ async function writeEvents(
       actorId: user.userId,
       person: user.name,
       team,
-    })),
-  });
+    })));
   return result;
 }
 
@@ -338,8 +333,7 @@ collectorRouter.post(['/', '/runtime'], route(async (req, res) => {
   if (!membership) return res.sendStatus(403);
   if (req.path.replace(/\/$/,'') === '/runtime') {
     const rows = attempts.parse(req.body);
-    const result = await prisma.runtimeAttempt.createMany({skipDuplicates:true,
-      data:rows.map(r=>({...r, time:new Date(r.time),spaceId,actorId:userId, person:collector.user.name,team:membership.team}))});
+    const result = await insertNew('RuntimeAttempt',rows.map(r=>({...r, time:new Date(r.time),spaceId,actorId:userId, person:collector.user.name,team:membership.team})));
     return res.json({added:result.count});
   }
   const result = await writeEvents(spaceId,{userId,name:collector.user.name},membership.team,req.body);
@@ -386,11 +380,8 @@ collectorRouter.post('/browser', route(async (req, res) => {
   const membership = await access(spaceId, actorId);
   if (!membership) return res.sendStatus(403);
   const rows = z.array(browserRecord).min(1).max(100).parse(req.body);
-  const result = await prisma.browserPrompt.createMany({
-    data: rows.map(row => ({ ...row, time: new Date(row.time), spaceId, actorId,
-      person: credential.user.name, team: membership.team })),
-    skipDuplicates: true,
-  });
+  const result = await insertNew('BrowserPrompt', rows.map(row => ({ ...row, time: new Date(row.time), spaceId, actorId,
+      person: credential.user.name, team: membership.team })));
   res.json({ added: result.count });
 }));
 
@@ -401,20 +392,16 @@ workspaces.get('/:space/browser-activity', route(async (req, res) => {
   const { from, to } = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).parse(req.query);
   const duration = Date.parse(to) - Date.parse(from);
   if (duration <= 0 || duration > 366 * 86400_000) return res.sendStatus(400);
-  const bucket = duration <= 3600_000
-    ? Prisma.sql`date_bin(interval '5 minutes', "time", timestamp '2000-01-01')`
-    : Prisma.sql`date_trunc(${duration <= 86400_000 ? 'hour' : duration <= 31 * 86400_000 ? 'day' : 'month'}::text, "time")`;
+  const bucket = utcBucket(duration<=3600000?'Hour':duration<=86400000?'Day':duration<=31*86400000?'Month':'Year');
   const [groups, trend] = await Promise.all([prisma.browserPrompt.groupBy({
     by: ['actorId', 'person', 'team', 'provider'],
     where: { spaceId, ...(!membership.owner && { actorId }), time: { gte: new Date(from), lt: new Date(to) } },
     _count: true, _sum: { characters: true }, _max: { time: true },
     orderBy: [{ person: 'asc' }, { provider: 'asc' }],
-  }), prisma.$queryRaw<{ bucket: Date; prompts: number }[]>`
-    SELECT ${bucket} AS bucket, COUNT(*)::integer AS prompts FROM "BrowserPrompt"
-    WHERE "spaceId" = ${spaceId} AND "time" >= (${new Date(from)}::timestamptz AT TIME ZONE 'UTC') AND "time" < (${new Date(to)}::timestamptz AT TIME ZONE 'UTC')
-    ${membership.owner ? Prisma.empty : Prisma.sql`AND "actorId" = ${actorId}`}
-    GROUP BY bucket ORDER BY bucket
-  `]);
+  }), database().collection('BrowserPrompt').aggregate([
+    {$match:{spaceId,...(!membership.owner && {actorId}), time:{$gte:new Date(from),$lt:new Date(to)}}},
+    {$group:{_id:bucket,prompts:{$sum:1}}},{$sort:{_id:1}},{$project:{_id:0,bucket:'$_id',prompts:1}}
+  ]).toArray()]);
   res.json({ groups: groups.map(g => ({ actorId: g.actorId, person: g.person, team: g.team,
     provider: g.provider, prompts: g._count, characters: g._sum.characters, last: g._max.time })), trend });
 }));
