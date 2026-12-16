@@ -1,6 +1,7 @@
 // Versioned, additive MongoDB schema installation. Never drop collections or indexes here.
 const { MongoClient } = require('mongodb');
 require('dotenv').config();
+const { applicationUri } = require('./mongo-uri.cjs');
 
 const index = (key, unique = false, partialFilterExpression) => ({
   key: Object.fromEntries(key.split(' ').map((field) => [field, 1])),
@@ -53,10 +54,7 @@ const collections = {
   ],
 };
 function connection() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri || !/^mongodb(?:\+srv)?:\/\/[^/]+\/[^/?]+(?:\?|$)/.test(uri))
-    throw Error('Set MONGODB_URI with an explicit application database name.');
-  return new MongoClient(uri, { serverSelectionTimeoutMS: 12000 });
+  return new MongoClient(applicationUri(), { serverSelectionTimeoutMS: 12000 });
 }
 async function install(db) {
   const hello = await db.command({ hello: 1 });

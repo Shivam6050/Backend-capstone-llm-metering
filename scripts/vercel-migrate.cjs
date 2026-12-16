@@ -2,7 +2,7 @@
 const { connection } = require('./mongo-schema.cjs');
 
 function connectionFailure(error) {
-  if (error.message === 'Set MONGODB_URI with an explicit application database name.') {
+  if (error.message === 'MONGODB_URI is missing in this environment.') {
     return error.message;
   }
   if (error.code === 18 || error.code === 8000) return 'Atlas rejected authentication. Check the database user and password.';

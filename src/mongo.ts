@@ -4,11 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 
+const { applicationUri } = require('../scripts/mongo-uri.cjs');
+
 let client: MongoClient | undefined;
 export function database() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) throw Error('MONGODB_URI is required.');
-  client ??= new MongoClient(uri, {
+  client ??= new MongoClient(applicationUri(), {
     maxPoolSize: 10,
     serverSelectionTimeoutMS: 10000,
   });
