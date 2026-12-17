@@ -219,14 +219,11 @@ export function App() {
     setSyncToast(null);
     try {
       const res = await fetch('/api/v1/user/subscriptions/sync-all', { method: 'POST' });
-      if (res.headers.get('content-type')?.includes('application/json')) {
-        const data = await res.json();
-        if (res.ok && data.success) {
-          await fetchUserSubscriptions(currentCurrency);
-          setSyncToast(`Synced ${data.data?.synced || 0} providers.`);
-          setTimeout(() => setSyncToast(null), 5000);
-        }
-      }
+      const result = await res.json();
+      if (!res.ok || !result.success) throw Error('Sync failed');
+      await fetchUserSubscriptions(currentCurrency);
+      setSyncToast(`Synced ${result.synced} of ${result.total} providers. ${result.failed} failed.`);
+      setTimeout(() => setSyncToast(null), 5000);
     } catch (err) {
       setSyncToast('Could not sync providers. Try again.');
     } finally {
@@ -377,7 +374,7 @@ export function App() {
                 <UsageAnalyticsGraph subscriptions={subsData.subscriptions} />
                 <CostDistributionChart
                   subscriptions={subsData.subscriptions}
-                  totalMonthlySpendUsd={subsData.totalMonthlySpendConverted}
+                  totalMonthlySpendConverted={subsData.totalMonthlySpendConverted}
                 />
               </div>
             )}

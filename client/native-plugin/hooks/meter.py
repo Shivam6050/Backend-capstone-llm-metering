@@ -79,9 +79,16 @@ def codex_event(data, db):
     # A turn may contain several identical requests. Assign one delivery ID per hook
     # invocation if the host does not provide an attempt ID, and keep it on retries.
     ident = digest(session, turn, data["attempt_id"]) if data.get("attempt_id") else uuid.uuid4().hex
-    return attempt("Codex runtime", ident, turn_key, now(), data.get("model"), status,
+    row = attempt("Codex runtime", ident, turn_key, now(), data.get("model"), status,
                    usage.get("input_tokens"), usage.get("output_tokens"), usage.get("cached_input_tokens"),
                    None, usage.get("reasoning_output_tokens"))
+    attach_request(row, data.get("request_id"))
+    return row
+
+
+def attach_request(row, provider_id):
+    if isinstance(provider_id, str) and provider_id.strip():
+        row["requestHash"] = hashlib.sha256(provider_id.strip().encode()).hexdigest()
 
 
 def attrs(entries):
@@ -123,6 +130,7 @@ def claude_events(payload, db=None):
                 row = attempt("Claude Code", ident, digest("Claude Code", session, turn) if turn else None, stamp, a.get("model"),
                               "failed" if name.endswith("error") else "completed", total, a.get("output_tokens"),
                               read, write, None)
+                attach_request(row, a.get("request_id"))
                 row["apiUsdMicros"] = count(a.get("cost_usd_micros"))
                 yield row
 

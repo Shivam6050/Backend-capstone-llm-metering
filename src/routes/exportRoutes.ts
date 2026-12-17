@@ -1,28 +1,50 @@
+import { pipeline } from 'node:stream/promises';
+import type { UsageEvent } from '@prisma/client';
+import { refreshCycles } from '../services/subscriptionCycle';
 import { Router, Response } from 'express';
 import PDFDocument from 'pdfkit';
 import { prisma } from '../db';
 import { requireUserAuth, UserAuthenticatedRequest } from '../middleware/authMiddleware';
+
+function csvCell(value: string | number) {
+  const text = String(value);
+  return /[,"\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
 
 const exportRouter = Router();
 
 // Separate event export keeps provenance and estimates alongside each record.
 exportRouter.get('/usage-events.csv', requireUserAuth, async (req: UserAuthenticatedRequest, res, next) => {
   try {
-    const events = await prisma.usageEvent.findMany({
-      where: { tenantId: req.user!.userId },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 100,
-    });
-    const rows = ['time_utc,provider,model,source,tokens,estimated_usd,pricing_version'];
-    for (const event of events) {
-      rows.push([
-        event.createdAt.toISOString(), event.provider, event.model ?? '', event.source,
-        event.totalTokens, (event.costMicroCents / 1_000_000).toFixed(6), event.pricingVersion ?? '',
-      ].join(','));
+    const tenantId = req.user!.userId;
+    async function* pages() {
+      const cutoff = new Date();
+      const pageSize = 500;
+      let after: { createdAt: Date; id: string } | undefined;
+      yield 'time_utc,provider,model,source,tokens,estimated_usd,pricing_version\n';
+      while (!res.destroyed) {
+        const events: UsageEvent[] = await prisma.usageEvent.findMany({
+          where: {
+            tenantId, createdAt: { lte: cutoff },
+            ...(after && { OR: [
+              { createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } },
+            ] }),
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: pageSize,
+        });
+        const lines = events.map(event => [
+          event.createdAt.toISOString(), event.provider, event.model ?? '', event.source,
+          event.totalTokens, (event.costMicroCents / 1_000_000).toFixed(6), event.pricingVersion ?? '',
+        ].map(csvCell).join(','));
+        if (lines.length) yield lines.join('\n') + '\n';
+        if (events.length < pageSize) return;
+        after = events[events.length - 1];
+      }
     }
-    res.attachment('llm-meter-usage-events.csv').type('text/csv').send(rows.join('\n') + '\n');
+    res.attachment('llm-meter-usage-events.csv').type('text/csv');
+    await pipeline(pages(), res);
   } catch (error) {
-    next(error);
+    if (!res.destroyed) next(error);
   }
 });
 
@@ -30,6 +52,7 @@ exportRouter.get('/usage-events.csv', requireUserAuth, async (req: UserAuthentic
 exportRouter.get('/csv', requireUserAuth, async (req: UserAuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.userId;
+    await refreshCycles(userId);
     const subscriptions = await prisma.userSubscription.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },

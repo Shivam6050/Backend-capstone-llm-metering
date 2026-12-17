@@ -100,3 +100,26 @@ describe('session accounting', () => {
     expect(bucketIndex('Hour', at)).toBe(11);
   });
 });
+
+it('separates provider request IDs and reports conflicting copies', () => {
+  const row = { id: 'shared', provider: 'OpenAI', time, model: 'demo', input: 100, output: 20 };
+  const other = { ...row, provider: 'Anthropic', input: 200 };
+  const parsed = parseUsage(JSON.stringify([row, other, row]), '');
+  expect(parsed.reduce((n, r) => n + r.input + r.output, 0)).toBe(340);
+  expect(() => parseUsage(JSON.stringify([row, { ...row, output: 21 }]), '')).toThrow(/Conflicting usage/);
+});
+
+it('reconciles runtime totals by actor and provider and retains overlapping unlinked imports for review', async () => {
+  const { reconcileUsage, summarize } = await import('../client/src/analytics/data');
+  const base = { id: '1', requestKey: 'same', identified: true, provider: 'OpenAI', actorId: 'amy',
+    person: 'Amy', team: 'Research', time, model: 'example', input: 100, output: 20, cached: 4,
+    usd: null, signal: 'unreviewed' as const, source: 'Usage export' as const, task: 'Testing' };
+  const result = reconcileUsage([base, { ...base, runtime: true, id: 'native', task: 'Unassigned' },
+    { ...base, id: 'old', requestKey: 'unknown', identified: false },
+    { ...base, id: 'new', requestKey: 'distinct' }, { ...base, actorId: 'bob' }]);
+  expect(result.unlinked).toBe(1);
+  expect(result.imports).toHaveLength(4);
+  expect(result.combined).toHaveLength(3);
+  expect(summarize(result.combined)).toMatchObject({ input: 300, output: 60 });
+  expect(result.combined.find(r => r.runtime)?.task).toBe('Testing');
+});

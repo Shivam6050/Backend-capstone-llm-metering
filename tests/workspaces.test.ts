@@ -135,4 +135,20 @@ describe('shared analytics workspaces', () => {
     expect((await read(member)).status).toBe(403);
     expect((await read(owner)).body.rows).toHaveLength(3);
   });
+  it('keeps legacy imports idempotent and stores a second provider using the same event ID', async () => {
+    const spaceId = 'personal-' + owner;
+    await request(app).get(base).set('Authorization', tenantCredentials(owner));
+    const { id, ...fields } = row;
+    const legacy = { ...fields, source: 'Usage export', provider: 'Anthropic' };
+    await prisma.workEvent.create({ data: { ...legacy, time: new Date(row.time), eventKey: id,
+      spaceId, actorId: owner, team: 'Personal', person: owner } });
+    const send = (events: object[]) => request(app).post(base + '/' + spaceId + '/events')
+      .set('Authorization', tenantCredentials(owner)).send(events);
+    const first = { ...legacy, id };
+    const other = { ...first, provider: 'OpenAI' };
+    expect((await send([first, other])).body.added).toBe(1);
+    expect((await send([first, other])).body.added).toBe(0);
+    expect((await send([{ ...other, output: 99 }])).status).toBe(409);
+  });
+
 });

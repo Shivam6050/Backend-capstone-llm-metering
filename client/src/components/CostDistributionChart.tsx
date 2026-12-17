@@ -5,13 +5,13 @@ interface SubscriptionItem {
   id: string;
   providerName: string;
   planName: string;
-  monthlyCostUsd: string;
+  monthlyCostConverted: string;
   monthlyCostCents: number;
 }
 
 interface CostDistributionChartProps {
   subscriptions: SubscriptionItem[];
-  totalMonthlySpendUsd: string;
+  totalMonthlySpendConverted: string;
 }
 
 const COLOR_PALETTE = [
@@ -25,7 +25,7 @@ const COLOR_PALETTE = [
 
 export const CostDistributionChart: React.FC<CostDistributionChartProps> = ({
   subscriptions,
-  totalMonthlySpendUsd,
+  totalMonthlySpendConverted,
 }) => {
   if (!subscriptions || subscriptions.length === 0) return null;
 
@@ -42,7 +42,7 @@ export const CostDistributionChart: React.FC<CostDistributionChartProps> = ({
             Monthly Budget Allocation
           </h3>
         </div>
-        <span className="text-[11px] font-mono text-zinc-400">Cost Distribution</span>
+        <span className="text-[11px] font-mono text-zinc-400">{totalMonthlySpendConverted} total</span>
       </div>
 
       {/* Multi-segment Cost Bar */}
@@ -57,7 +57,7 @@ export const CostDistributionChart: React.FC<CostDistributionChartProps> = ({
                 key={sub.id}
                 className={`h-full ${COLOR_PALETTE[index % COLOR_PALETTE.length]} first:rounded-l last:rounded-r transition-all duration-300 shadow-sm`}
                 style={{ width: `${percent}%` }}
-                title={`${sub.providerName}: ${sub.monthlyCostUsd} (${percent}%)`}
+                title={`${sub.providerName}: ${sub.monthlyCostConverted} (${percent}%)`}
               ></div>
             );
           })}
@@ -74,7 +74,7 @@ export const CostDistributionChart: React.FC<CostDistributionChartProps> = ({
                   <span className={`w-2 h-2 rounded-full ${COLOR_PALETTE[index % COLOR_PALETTE.length]} flex-shrink-0 shadow-sm`}></span>
                   <span className="font-semibold text-zinc-300 truncate text-[11px]">{sub.providerName}</span>
                 </div>
-                <span className="text-white ml-2 font-bold text-[11px]">{sub.monthlyCostUsd}</span>
+                <span className="text-white ml-2 font-bold text-[11px]">{sub.monthlyCostConverted}</span>
               </div>
             );
           })}

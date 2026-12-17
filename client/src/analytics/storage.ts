@@ -1,3 +1,4 @@
+import { sameMeterReading } from '../../../shared/usage';
 import { Activity, Reading } from './data';
 export interface Space {
   id: string;
@@ -23,14 +24,26 @@ let connection: Promise<IDBDatabase> | undefined;
 function localDB() {
   if (!connection)
     connection = new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('llm-meter-usage', 1);
+      const req = indexedDB.open('llm-meter-usage', 2);
       req.onupgradeneeded = () => {
-        const store = req.result.createObjectStore('events', {
-          keyPath: ['source', 'id'],
-        });
+        const db = req.result;
+        const store = db.createObjectStore('providerEvents', { keyPath: ['source', 'providerKey', 'id'] });
         store.createIndex('time', 'time');
+        if (db.objectStoreNames.contains('events')) {
+          const old = req.transaction!.objectStore('events').openCursor();
+          old.onsuccess = () => {
+            const cursor = old.result;
+            if (!cursor) { db.deleteObjectStore('events'); return; }
+            store.put({ ...cursor.value, providerKey: cursor.value.provider.toLowerCase() });
+            cursor.continue();
+          };
+        }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => { db.close(); connection = undefined; };
+        resolve(db);
+      };
       req.onerror = () => reject(req.error);
     }).catch((e) => {
       connection = undefined;
@@ -42,8 +55,8 @@ export async function readLocal(from: string, to: string): Promise<Activity[]> {
   const db = await localDB();
   return new Promise((resolve, reject) => {
     const req = db
-      .transaction('events')
-      .objectStore('events')
+      .transaction('providerEvents')
+      .objectStore('providerEvents')
       .index('time')
       .getAll(IDBKeyRange.bound(from, to, false, true));
     req.onsuccess = () => resolve(req.result);
@@ -53,24 +66,22 @@ export async function readLocal(from: string, to: string): Promise<Activity[]> {
 export async function saveLocal(rows: Reading[]): Promise<number> {
   const db = await localDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('events', 'readwrite'),
-      store = tx.objectStore('events');
+    const tx = db.transaction('providerEvents', 'readwrite'),
+      store = tx.objectStore('providerEvents');
     let added = 0;
     for (const row of rows) {
-      const req = store.add({
-        ...row,
-        actorId: 'device',
-        person: 'You',
-        team: 'Personal',
-      });
-      req.onsuccess = () => {
-        added++;
-      };
-      req.onerror = (e) => {
-        if (req.error?.name === 'ConstraintError') {
-          e.preventDefault();
-          e.stopPropagation();
+      const providerKey = row.provider.toLowerCase();
+      const existing = store.get([row.source, providerKey, row.id]);
+      existing.onsuccess = () => {
+        if (existing.result) {
+          if (row.source === 'Usage export' && !sameMeterReading(existing.result, row)) {
+            reject(Error('Conflicting usage for ' + row.provider + ' event ' + row.id));
+            tx.abort();
+          }
+          return;
         }
+        store.add({ ...row, providerKey, actorId: 'device', person: 'You', team: 'Personal' });
+        added++;
       };
     }
     tx.oncomplete = () => resolve(added);
@@ -78,11 +89,12 @@ export async function saveLocal(rows: Reading[]): Promise<number> {
       reject(tx.error || Error('Device storage is unavailable.'));
   });
 }
-export async function readCloud(
+async function readFeed(
   space: string,
   from: string,
   to: string,
   signal: AbortSignal,
+  feed: string,
 ) {
   const rows: Activity[] = [];
   let after: string | null = null;
@@ -90,6 +102,7 @@ export async function readCloud(
     const query = new URLSearchParams({
       from,
       to,
+      feed,
       ...(after ? { after } : {}),
     });
     const page: { rows: Activity[]; after: string | null } = await api(
@@ -100,4 +113,9 @@ export async function readCloud(
     after = page.after;
   } while (after);
   return rows;
+}
+
+export async function readCloud(space: string, from: string, to: string, signal: AbortSignal) {
+  const feeds = await Promise.all(['imports', 'runtime'].map(feed => readFeed(space, from, to, signal, feed)));
+  return feeds.flat();
 }

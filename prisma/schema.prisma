@@ -25,6 +25,12 @@ model User {
   teamSeats WorkSeat[]
 }
 
+type SubscriptionCycleCounter {
+  renewalDate DateTime
+  tokensUsed Int
+  apiCallsUsed Int
+}
+
 model UserSubscription {
   id                    String    @id @map("_id") @default(uuid())
   userId                String
@@ -35,6 +41,7 @@ model UserSubscription {
   monthlyTokenAllowance Int       @default(1000000)
   tokensUsed            Int       @default(0)
   apiCallsUsed          Int       @default(0)
+  priorCycleCounters    SubscriptionCycleCounter[]
   renewalDate           DateTime
   encryptedApiKey       String?   // AES-256-GCM encrypted provider API key
   lastSyncedAt          DateTime? // Timestamp of last real-time upstream sync
@@ -172,6 +179,7 @@ model WorkEvent {
   person   String
   team     String
   eventKey String
+  requestHash String?
   time     DateTime
   provider String
   model    String
@@ -251,6 +259,7 @@ model RuntimeAttempt {
   actorId String
   source String
   eventId String
+  requestHash String?
   turnId String?
   time DateTime
   person String

@@ -61,4 +61,37 @@ describe('OpenAI provider-reported usage import', () => {
     expect((await exportAs(userId)).text).toContain('openai,gpt-4o-2024-08-06,reported,3000,0.013750');
     expect((await exportAs(otherId)).text).not.toContain('gpt-4o');
   });
+  it('exports every event across page boundaries with equal timestamps', async () => {
+    const stamp = new Date(Date.now() - 10000);
+    await prisma.usageEvent.createMany({ data: Array.from({ length: 505 }, (_, i) => ({
+      tenantId: userId, provider: 'openai', type: 'fixture', model: 'export-' + i,
+      totalTokens: 1, apiCallsCount: 1, costMicroCents: 0, createdAt: stamp,
+    })) });
+    const csv = await request(app).get('/api/v1/user/export/usage-events.csv').set('Authorization', tenantCredentials(userId));
+    expect(csv.status).toBe(200);
+    const matches = csv.text.match(/,export-\d+,/g) || [];
+    expect(matches).toHaveLength(505);
+    expect(new Set(matches).size).toBe(505);
+  });
+
+  it('rolls an expired counter once under concurrent writes and reports a current total', async () => {
+    const sub = await prisma.userSubscription.findFirstOrThrow({ where: { userId } });
+    const expired = new Date(Date.now() - 2 * 86400000);
+    await prisma.userSubscription.update({ where: { id: sub.id }, data: {
+      tokensUsed: 999, apiCallsUsed: 9, renewalDate: expired,
+    } });
+    const submit = (tokens: number) => request(app).post('/api/v1/user/subscriptions/' + sub.id + '/meter')
+      .set('Authorization', tenantCredentials(userId)).send({ tokensToMeter: tokens });
+    const replies = await Promise.all([submit(100), submit(200)]);
+    expect(replies.map(r => r.status)).toEqual([200, 200]);
+    const response = await request(app).get('/api/v1/user/subscriptions').set('Authorization', tenantCredentials(userId));
+    expect(response.body.data.subscriptions[0]).toMatchObject({
+      tokensUsed: 300, renewalDate: new Date(+expired + 30 * 86400000).toISOString(),
+      prediction: { dailyVelocityTokens: 150 },
+    });
+    const saved = await prisma.userSubscription.findUniqueOrThrow({ where: { id: sub.id } });
+    expect(saved.apiCallsUsed).toBe(2);
+    expect(saved.priorCycleCounters.filter(c => +c.renewalDate === +expired)).toMatchObject([{ tokensUsed: 999, apiCallsUsed: 9 }]);
+  });
+
 });

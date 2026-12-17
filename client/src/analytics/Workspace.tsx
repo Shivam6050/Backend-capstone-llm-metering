@@ -29,6 +29,7 @@ import {
   periodBounds,
   quantity,
   summarize,
+  reconcileUsage,
 } from './data';
 import { RuntimeUsage } from './RuntimeUsage';
 import { PersonalHistory } from './history/PersonalHistory';
@@ -52,6 +53,14 @@ const nav = [
   { label: 'Team access', icon: UsersRound },
 ] as const;
 type View = (typeof nav)[number]['label'];
+const viewPaths: Record<View, string> = {
+  Overview: '', Attribution: 'attribution', 'Prompt coach': 'prompt-coach', 'Runtime usage': 'runtime',
+  'Personal history': 'personal-history', 'Data sources': 'data-sources', 'Team access': 'team-access',
+};
+function currentView(): View {
+  const path = new URLSearchParams(location.search).get('view') ?? '';
+  return nav.find(item => viewPaths[item.label] === path)?.label ?? 'Overview';
+}
 type Dimension = 'actorId' | 'team' | 'task' | 'provider' | 'model';
 const dimensions: Record<Dimension, string> = {
   actorId: 'Person',
@@ -248,10 +257,7 @@ export function Workspace({
   onTools: () => void;
   onLogout: () => void;
 }) {
-  const [view, setView] = useState<View>(() => {
-    const v = new URLSearchParams(location.search).get('view');
-    return v === 'personal-history' ? 'Personal history' : v === 'runtime' ? 'Runtime usage' : 'Overview';
-  }),
+  const [view, setView] = useState<View>(currentView),
     [space, setSpace] = useState(() => {
       try {
         return localStorage.getItem('llm-meter-device') === 'active' || user
@@ -270,9 +276,11 @@ export function Workspace({
     [loading, setLoading] = useState(true),
     [err, setErr] = useState(''),
     [revision, reload] = useState(0);
+  const [feed, setFeed] = useState<'combined' | 'imports' | 'runtime'>('combined');
   const [dim, setDim] = useState<Dimension>('actorId'),
     [filters, setFilters] = useState<Partial<Record<Dimension, string>>>({}),
     [page, setPage] = useState(0);
+  useEffect(() => { setFeed('combined'); }, [space]);
   const [start, end] = periodBounds(period, date);
   const from = start.toISOString(),
     to = end.toISOString();
@@ -313,23 +321,27 @@ export function Workspace({
     setLoading(true);
     setErr('');
     setPage(0);
-    const fetchRows =
-      space === 'demo'
-        ? Promise.resolve(sample.filter((r) => r.time >= from && r.time < to))
-        : space === 'device'
-          ? readLocal(from, to)
-          : readCloud(space, from, to, c.signal);
-    fetchRows
-      .then((data) => {
-        if (!c.signal.aborted) setRows(data);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setErr(e.message);
-      })
-      .finally(() => {
+    let busy = false;
+    const cloud = space !== 'device' && space !== 'demo';
+    async function refresh() {
+      if (busy || c.signal.aborted) return;
+      busy = true;
+      try {
+        const data = space === 'demo' ? sample.filter(r => r.time >= from && r.time < to)
+          : space === 'device' ? await readLocal(from, to) : await readCloud(space, from, to, c.signal);
+        if (!c.signal.aborted) { setRows(data); setErr(''); }
+      } catch (error) {
+        if (!c.signal.aborted) setErr((error as Error).message);
+      } finally {
+        busy = false;
         if (!c.signal.aborted) setLoading(false);
-      });
-    return () => c.abort();
+      }
+    }
+    const whenVisible = () => { if (!document.hidden) void refresh(); };
+    void refresh();
+    const timer = cloud ? window.setInterval(whenVisible, 30000) : undefined;
+    if (cloud) document.addEventListener('visibilitychange', whenVisible);
+    return () => { c.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', whenVisible); };
   }, [space, from, to, revision, sample]);
   useEffect(() => {
     if (space === 'demo' || space === 'device') {
@@ -341,14 +353,16 @@ export function Workspace({
       } catch {}
     }
   }, [space]);
+  useEffect(() => {
+    const restore = () => { setView(currentView()); setMobile(false); };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
   function go(v: View) {
-    {
-      const url = new URL(window.location.href);
-      if (v === 'Personal history') url.searchParams.set('view', 'personal-history');
-      else if (v === 'Runtime usage') url.searchParams.set('view','runtime');
-      else url.searchParams.delete('view');
-      window.history.replaceState(null, '', url);
-    }
+    const url = new URL(location.href);
+    if (viewPaths[v]) url.searchParams.set('view', viewPaths[v]);
+    else url.searchParams.delete('view');
+    if (url.href !== location.href) window.history.pushState(null, '', url);
     setView(v);
     setMobile(false);
   }
@@ -356,12 +370,14 @@ export function Workspace({
     setFilters((f) => ({ ...f, [k]: value }));
     setPage(0);
   }
+  const sources = useMemo(() => reconcileUsage(rows), [rows]);
+  const selectedRows = sources.runtime.length ? sources[feed] : sources.imports;
   const visible = useMemo(
     () =>
-      rows.filter((r) =>
+      selectedRows.filter((r) =>
         Object.entries(filters).every(([k, v]) => r[k as Dimension] === v),
       ),
-    [rows, filters],
+    [selectedRows, filters],
   );
   const totals = summarize(visible),
     all = totals.input + totals.output;
@@ -530,6 +546,13 @@ export function Workspace({
               </div>
           )}
           {isReport && (<>
+              {sources.runtime.length > 0 && <div className="ux-card">
+                <label>Usage source <select value={feed} onChange={e => { setFeed(e.target.value as typeof feed); setPage(0); }}>
+                  <option value="combined">Combined, runtime first</option>
+                  <option value="imports">Imports only</option><option value="runtime">Runtime only</option>
+                </select></label>
+                {sources.unlinked > 0 && <p>{sources.unlinked} imported records share a person, provider and UTC day with runtime usage but have no matching request ID. Combined totals use runtime for that overlap. Select Imports only to review all imported records.</p>}
+              </div>}
               <div className="filter-chips">
                 {Object.entries(filters).map(([k, v]) => (
                   <button
@@ -731,7 +754,7 @@ export function Workspace({
                               {recent
                                 .slice(page * 25, page * 25 + 25)
                                 .map((r) => (
-                                  <tr key={r.source + r.id}>
+                                  <tr key={JSON.stringify([r.actorId, r.source, r.provider, r.id])}>
                                     <td>
                                       {r.time.slice(0, 16).replace('T', ' ')}
                                     </td>

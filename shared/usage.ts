@@ -1,9 +1,12 @@
+import { sameMeterReading } from '../src/services/measurement';
+export { sameMeterReading };
 export type Signal =
   'unreviewed' | 'reviewed' | 'repeated' | 'long-context' | 'vague';
 export type Source = 'Claude Code' | 'Codex CLI' | 'Usage export';
 export interface Reading {
   id: string;
   time: string;
+  providerRequestId?: string;
   provider: string;
   model: string;
   task: string;
@@ -83,7 +86,11 @@ export function parseUsage(
   function save(r: Reading) {
     if (!r.id || r.id.length > 220 || r.cached > r.input)
       throw Error('Invalid event ID or cached token count.');
-    output.set(r.source + '|' + r.id, r);
+    const key = JSON.stringify([r.source, r.provider.toLowerCase(), r.id]);
+    const prior = output.get(key);
+    if (r.source === 'Usage export' && prior && !sameMeterReading(prior, r))
+      throw Error('Conflicting usage for event ' + r.id + ' from ' + r.provider + '. Check the export before importing.');
+    output.set(key, r);
   }
   const fallback = short(defaultTask, 'Unassigned');
   if (text.trimStart().startsWith('[')) {
@@ -105,6 +112,7 @@ export function parseUsage(
       save({
         id: row.id,
         time: stamp(row.time),
+        ...(row.providerRequestId && { providerRequestId: short(row.providerRequestId) }),
         provider: short(row.provider),
         model: short(row.model),
         task: short(
@@ -160,6 +168,7 @@ export function parseUsage(
         const cached = count(u.cache_read_input_tokens ?? 0);
         save({
           id: String(r.message.id),
+          ...(r.requestId && { providerRequestId: short(r.requestId) }),
           time: stamp(r.timestamp),
           provider: 'Anthropic',
           model: short(r.message.model, 'Unknown model'),

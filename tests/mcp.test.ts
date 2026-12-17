@@ -105,3 +105,13 @@ describe('Model Context Protocol (MCP) Server', () => {
     expect(res.error?.code).toBe(-32601);
   });
 });
+
+it('negotiates a Cursor HTTP session and acknowledges initialization without a reply body', async () => {
+  const call = (body: object) => request(app).post('/mcp').set('Accept', 'application/json, text/event-stream').send(body);
+  const init = await call({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  expect(init.body.result.protocolVersion).toBe('2025-06-18');
+  const ready = await call({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  expect([ready.status, ready.text]).toEqual([202, '']);
+  expect((await call({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).body.result.tools.length).toBeGreaterThan(0);
+  expect((await request(app).get('/mcp').set('Accept', 'text/event-stream')).status).toBe(405);
+});

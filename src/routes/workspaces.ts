@@ -1,7 +1,9 @@
 import { Router, Response, NextFunction } from 'express';
-import { randomBytes, createHash } from 'crypto';
+import { randomBytes, createHash, randomUUID } from 'crypto';
 import { z } from 'zod';
-import { database, insertNew, utcBucket } from '../mongo';
+import { sameMeterReading } from '../services/measurement';
+import { Prisma } from '@prisma/client';
+import { billingTransaction, database, insertNew, utcBucket } from '../mongo';
 import { attempts, runtimeReport } from '../services/runtimeUsage';
 import { prisma } from '../db';
 import {
@@ -26,6 +28,8 @@ workspaces.use((_req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
+class ConflictingReading extends Error {}
+
 type Handler = (
   req: UserAuthenticatedRequest,
   res: Response,
@@ -33,6 +37,7 @@ type Handler = (
 function route(handler: Handler) {
   return (req: UserAuthenticatedRequest, res: Response, next: NextFunction) => {
     handler(req, res).catch((error) => {
+      if (error instanceof ConflictingReading) return res.status(409).json({ message: error.message });
       if (error instanceof z.ZodError)
         return res
           .status(400)
@@ -46,6 +51,7 @@ const tokens = z.number().int().min(0).max(2_000_000_000);
 const record = z
   .object({
     id: z.string().min(1).max(220),
+    providerRequestId: label.optional(),
     time: z.iso.datetime({ offset: true }),
     provider: label,
     model: label,
@@ -245,11 +251,12 @@ workspaces.get(
   route(async (req, res) => {
     const membership = await access(req.params.space, req.user!.userId);
     if (!membership) return res.sendStatus(403);
-    const { from, to, after } = z
+    const { from, to, after, feed } = z
       .object({
         from: z.iso.datetime(),
         to: z.iso.datetime(),
         after: z.string().max(100).optional(),
+        feed: z.enum(['imports', 'runtime']).default('imports'),
       })
       .parse(req.query);
     const span = Date.parse(to) - Date.parse(from);
@@ -257,19 +264,35 @@ workspaces.get(
       return res
         .status(400)
         .json({ message: 'Select up to one calendar year.' });
-    const rows = await prisma.workEvent.findMany({
-      where: {
-        spaceId: req.params.space,
-        ...(!membership.owner && { actorId: req.user!.userId }),
-        time: { gte: new Date(from), lt: new Date(to) },
-        ...(after && { id: { gt: after } }),
-      },
-      orderBy: { id: 'asc' },
-      take: 501,
-    });
+    const where = {
+      spaceId: req.params.space,
+      ...(!membership.owner && { actorId: req.user!.userId }),
+      time: { gte: new Date(from), lt: new Date(to) },
+      ...(after && { id: { gt: after } }),
+    };
+    if (feed === 'runtime') {
+      const attempts = await prisma.runtimeAttempt.findMany({
+        where: { ...where, input: { not: null }, output: { not: null } },
+        orderBy: { id: 'asc' }, take: 501,
+      });
+      const page = attempts.slice(0, 500);
+      return res.json({
+        rows: page.map(r => ({
+          id: 'runtime-' + r.id, requestKey: r.requestHash ?? digest(r.eventId), identified: !!r.requestHash, runtime: true, source: r.source,
+          provider: r.source === 'Claude Code' ? 'Anthropic' : 'OpenAI',
+          person: r.person, actorId: r.actorId, team: r.team, time: r.time, model: r.model,
+          task: 'Unassigned', signal: 'unreviewed', input: r.input, output: r.output,
+          cached: r.cacheRead ?? 0, usd: null,
+        })),
+        after: attempts.length > 500 ? page[499].id : null,
+      });
+    }
+    const rows = await prisma.workEvent.findMany({ where, orderBy: { id: 'asc' }, take: 501 });
     const page = rows.slice(0, 500);
     res.json({
-      rows: page.map(({ spaceId, eventKey, ...row }) => row),
+      rows: page.map(({ spaceId, eventKey, ...row }) => ({
+        ...row, requestKey: row.requestHash ?? digest(eventKey), identified: !!row.requestHash, source: row.source.startsWith('Usage export/') ? 'Usage export' : row.source,
+      })),
       after: rows.length > 500 ? page[499].id : null,
     });
   }),
@@ -282,16 +305,41 @@ async function writeEvents(
   body: unknown,
 ) {
   const rows = z.array(record).min(1).max(100).parse(body);
-  const result = await insertNew('WorkEvent', rows.map(({ id, time, ...r }) => ({
-      ...r,
-      eventKey: id,
-      time: new Date(time),
-      spaceId,
-      actorId: user.userId,
-      person: user.name,
-      team,
-    })));
-  return result;
+  const documents = rows.map(({ id, time, providerRequestId, ...r }) => ({
+    ...r, requestHash: providerRequestId ? digest(providerRequestId) : null, eventKey: id, time: new Date(time), spaceId, actorId: user.userId, person: user.name, team,
+  }));
+  if (!documents.some(row => row.source === 'Usage export')) return insertNew('WorkEvent', documents);
+
+  // Keep legacy raw keys readable and preserve the existing unique index by namespacing its source.
+  const key = (source: string, provider: string, id: string) =>
+    JSON.stringify([source.split('/')[0], provider.toLowerCase(), id]);
+  const save = () => billingTransaction(async tx => {
+    const existing = await tx.workEvent.findMany({ where: {
+      spaceId, actorId: user.userId, eventKey: { in: rows.map(r => r.id) },
+    } });
+    const known = new Map(existing.map(r => [key(r.source, r.provider, r.eventKey), r] as const));
+    const fresh = [];
+    for (const row of documents) {
+      const identity = key(row.source, row.provider, row.eventKey);
+      const prior = known.get(identity);
+      if (prior) {
+        if (row.source === 'Usage export' && !sameMeterReading(prior, row))
+          throw new ConflictingReading('Conflicting usage for ' + row.provider + ' event ' + row.eventKey);
+        continue;
+      }
+      const item = { ...row, id: randomUUID(), source: row.source === 'Usage export'
+        ? 'Usage export/' + row.provider.toLowerCase() : row.source };
+      known.set(identity, item);
+      fresh.push(item);
+    }
+    return fresh.length ? tx.workEvent.createMany({ data: fresh }) : { count: 0 };
+  });
+  for (let attempt = 0; ; attempt++) {
+    try { return await save(); }
+    catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002' || attempt >= 3) throw e;
+    }
+  }
 }
 
 workspaces.post(

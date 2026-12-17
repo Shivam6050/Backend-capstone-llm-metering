@@ -34,7 +34,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     {
       mcpServers: {
         flyrank: {
-          type: 'sse',
+          transport: 'streamable-http',
           url: mcpUrl,
         },
       },
@@ -162,7 +162,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
               {/* Cursor Settings */}
               <div className="bg-zinc-950 rounded-lg p-3.5 border border-zinc-800 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-white font-semibold text-xs">Cursor / Windsurf</span>
+                  <span className="text-white font-semibold text-xs">Cursor</span>
                   <button
                     onClick={() => handleCopy(cursorConfig, 'cursor')}
                     className="text-[11px] text-zinc-400 hover:text-white flex items-center space-x-1 transition-colors"
@@ -245,7 +245,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
         <div className="border-t border-zinc-800 px-6 py-3 flex-shrink-0 bg-zinc-950/50 flex items-center justify-between">
           <span className="text-[11px] text-zinc-500 flex items-center space-x-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-zinc-400" />
-            <span>Open MCP 2024-11-05 Specification Compliant</span>
+            <span>MCP over HTTP</span>
           </span>
           <button
             onClick={onClose}
