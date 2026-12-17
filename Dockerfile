@@ -3,6 +3,7 @@ WORKDIR /app/client
 COPY client/package*.json ./
 RUN npm ci
 COPY shared/ /app/shared/
+COPY src/services/measurement.ts /app/src/services/measurement.ts
 COPY client/ ./
 RUN npm run build
 
@@ -15,6 +16,7 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY src/ ./src/
 COPY scripts/ ./scripts/
+COPY shared/ ./shared/
 COPY --from=client-builder /app/client/dist ./client/dist
 RUN npm run db:generate && npm run build:server
 
