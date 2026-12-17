@@ -754,7 +754,7 @@ export function Workspace({
                               {recent
                                 .slice(page * 25, page * 25 + 25)
                                 .map((r) => (
-                                  <tr key={r.source + r.id}>
+                                  <tr key={JSON.stringify([r.actorId, r.source, r.provider, r.id])}>
                                     <td>
                                       {r.time.slice(0, 16).replace('T', ' ')}
                                     </td>

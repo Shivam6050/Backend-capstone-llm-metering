@@ -1,3 +1,4 @@
+import { pipeline } from 'node:stream/promises';
 import type { UsageEvent } from '@prisma/client';
 import { refreshCycles } from '../services/subscriptionCycle';
 import { Router, Response } from 'express';
@@ -16,29 +17,34 @@ const exportRouter = Router();
 exportRouter.get('/usage-events.csv', requireUserAuth, async (req: UserAuthenticatedRequest, res, next) => {
   try {
     const tenantId = req.user!.userId;
-    const cutoff = new Date();
-    const pageSize = 500;
-    let after: { createdAt: Date; id: string } | undefined;
-    res.attachment('llm-meter-usage-events.csv').type('text/csv');
-    res.write('time_utc,provider,model,source,tokens,estimated_usd,pricing_version\n');
-    while (!res.destroyed) {
-      const events: UsageEvent[] = await prisma.usageEvent.findMany({
-        where: { tenantId, createdAt: { lte: cutoff }, ...(after && { OR: [
-          { createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } },
-        ] }) },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: pageSize,
-      });
-      const lines = events.map(event => [
-        event.createdAt.toISOString(), event.provider, event.model ?? '', event.source,
-        event.totalTokens, (event.costMicroCents / 1_000_000).toFixed(6), event.pricingVersion ?? '',
-      ].map(csvCell).join(','));
-      if (lines.length) res.write(lines.join('\n') + '\n');
-      if (events.length < pageSize) break;
-      after = events[events.length - 1];
+    async function* pages() {
+      const cutoff = new Date();
+      const pageSize = 500;
+      let after: { createdAt: Date; id: string } | undefined;
+      yield 'time_utc,provider,model,source,tokens,estimated_usd,pricing_version\n';
+      while (!res.destroyed) {
+        const events: UsageEvent[] = await prisma.usageEvent.findMany({
+          where: {
+            tenantId, createdAt: { lte: cutoff },
+            ...(after && { OR: [
+              { createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } },
+            ] }),
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: pageSize,
+        });
+        const lines = events.map(event => [
+          event.createdAt.toISOString(), event.provider, event.model ?? '', event.source,
+          event.totalTokens, (event.costMicroCents / 1_000_000).toFixed(6), event.pricingVersion ?? '',
+        ].map(csvCell).join(','));
+        if (lines.length) yield lines.join('\n') + '\n';
+        if (events.length < pageSize) return;
+        after = events[events.length - 1];
+      }
     }
-    res.end();
+    res.attachment('llm-meter-usage-events.csv').type('text/csv');
+    await pipeline(pages(), res);
   } catch (error) {
-    next(error);
+    if (!res.destroyed) next(error);
   }
 });
 
