@@ -77,6 +77,14 @@ jobs:
       - run: npm test
       - run: npm run build:server
       - run: npm run build:client
+      - name: Exercise dashboard controls in Chrome with an isolated database
+        run: |
+          npm install --prefix "$RUNNER_TEMP/meter-ui" --no-audit --no-fund playwright-core@1.56.1
+          node dist/server.js > "$RUNNER_TEMP/meter-ui-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --retry 12 --retry-all-errors --retry-delay 1 --fail --silent http://127.0.0.1:3000/healthz
+          NODE_PATH="$RUNNER_TEMP/meter-ui/node_modules" node tests/ui/browser.cjs
       - run: docker build -t llm-meter-ci .
       - uses: actions/upload-artifact@v4
         with:
