@@ -1,3 +1,4 @@
+import { rollDueCycles } from './subscriptionCycle';
 import { billingTransaction } from '../mongo';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -109,6 +110,7 @@ async function persistUsage(tx: Prisma.TransactionClient, params: MeterRecordPar
     },
   });
   if (subscriptionId) {
+    await rollDueCycles(tx, tenantId, subscriptionId);
     await tx.userSubscription.updateMany({
       where: { id: subscriptionId, userId: tenantId },
       data: { tokensUsed: { increment: totalTokens }, apiCallsUsed: { increment: apiCallsCount } },

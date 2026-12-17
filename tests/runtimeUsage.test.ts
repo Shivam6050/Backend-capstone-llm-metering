@@ -125,6 +125,12 @@ it('tracks attempts independently from turns, preserves missing usage and filter
     priced: 1,
     apiEstimate: 0.0001,
   });
+  const overview = (id: string) => request(app).get(base + '/' + space + '/events')
+    .set('Authorization', tenantCredentials(id)).query({ feed: 'runtime',
+      from: '2026-12-13T12:00:00.000Z', to: '2026-12-13T13:00:00.000Z' });
+  expect((await overview(member)).body.rows).toMatchObject([{ runtime: true, input: 100, output: 50, person: member }]);
+  expect((await overview(owner)).body.rows).toHaveLength(2);
+  expect((await overview(other)).status).toBe(403);
   expect((await read(other)).status).toBe(403);
   await request(app)
     .delete(base + '/' + space + '/collector')

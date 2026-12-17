@@ -9,6 +9,7 @@ export const attempts = z
       .object({
         source: z.enum(['Codex runtime', 'Claude Code']),
         eventId: z.string().regex(/^[a-f0-9-]{32,64}$/),
+        requestHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
         turnId: z
           .string()
           .regex(/^[a-f0-9]{64}$/)

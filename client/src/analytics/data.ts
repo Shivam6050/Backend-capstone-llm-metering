@@ -1,6 +1,10 @@
 import type { Reading } from '../../../shared/usage';
 export type { Reading } from '../../../shared/usage';
-export interface Activity extends Reading {
+export interface Activity extends Omit<Reading, 'source'> {
+  source: Reading['source'] | 'Codex runtime';
+  requestKey?: string;
+  runtime?: boolean;
+  identified?: boolean;
   person: string;
   actorId: string;
   team: string;
@@ -138,4 +142,33 @@ export function demo(now: Date): Activity[] {
     }
   }
   return rows;
+}
+
+export function reconcileUsage(rows: Activity[]) {
+  const imports = rows.filter(row => !row.runtime);
+  const runtime = rows.filter(row => row.runtime);
+  const provider = (name: string) => {
+    const value = name.toLowerCase();
+    if (['claude', 'claude code', 'anthropic'].includes(value)) return 'anthropic';
+    if (['chatgpt', 'codex', 'openai'].includes(value)) return 'openai';
+    return value;
+  };
+  const dayKey = (r: Activity) => JSON.stringify([r.actorId, provider(r.provider), r.time.slice(0, 10)]);
+  const request = (r: Activity) => JSON.stringify([r.actorId, provider(r.provider), r.requestKey ?? r.id]);
+  const days = new Set(runtime.map(dayKey));
+  const unidentifiedDays = new Set(runtime.filter(r => !r.identified).map(dayKey));
+  const byRequest = new Map(runtime.map(r => [request(r), r]));
+  const enriched = new Map<string, Activity>();
+  const included: Activity[] = [];
+  let unlinked = 0;
+  for (const row of imports) {
+    const match = byRequest.get(request(row));
+    if (match) {
+      enriched.set(match.id, { ...match, task: row.task, signal: row.signal, usd: row.usd });
+    } else if (days.has(dayKey(row)) && (!row.identified || unidentifiedDays.has(dayKey(row)))) {
+      // Historical runtimes and transcript exports can assign different IDs to the same request.
+      unlinked++;
+    } else included.push(row);
+  }
+  return { combined: [...included, ...runtime.map(r => enriched.get(r.id) ?? r)], imports, runtime, unlinked };
 }

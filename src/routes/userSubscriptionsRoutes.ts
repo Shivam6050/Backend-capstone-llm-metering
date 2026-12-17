@@ -8,6 +8,8 @@ import { convertUsdToCurrency, CurrencyCode } from '../services/currencyService'
 import { predictQuotaExhaustion } from '../services/exhaustionPredictor';
 import { encryptString } from '../utils/crypto';
 
+import { cycleLength, elapsedDays, meterSubscription, refreshCycles } from '../services/subscriptionCycle';
+
 const userSubscriptionsRouter = Router();
 
 const addSubscriptionSchema = z.object({
@@ -26,17 +28,7 @@ userSubscriptionsRouter.get('/', requireUserAuth, async (req: UserAuthenticatedR
   try {
     const userId = req.user!.userId;
     const currency = ((req.query.currency as string) || 'USD').toUpperCase() as CurrencyCode;
-    const cacheKey = `user_subs_${userId}_${currency}`;
-
-    const cachedData = cacheService.get(cacheKey);
-    if (cachedData) {
-      return res.status(200).json({
-        success: true,
-        cached: true,
-        data: cachedData,
-      });
-    }
-
+    await refreshCycles(userId);
     const subscriptions = await prisma.userSubscription.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -64,7 +56,7 @@ userSubscriptionsRouter.get('/', requireUserAuth, async (req: UserAuthenticatedR
         sub.providerName,
         sub.monthlyTokenAllowance,
         sub.tokensUsed,
-        10 // 10 days elapsed
+        elapsedDays(sub.renewalDate)
       );
 
       if (prediction.alertLevel !== 'NORMAL') {
@@ -109,7 +101,6 @@ userSubscriptionsRouter.get('/', requireUserAuth, async (req: UserAuthenticatedR
       subscriptions: items,
     };
 
-    cacheService.set(cacheKey, payload, 30); // cache for 30s
 
     return res.status(200).json({
       success: true,
@@ -132,7 +123,7 @@ userSubscriptionsRouter.post('/', requireUserAuth, validateRequest(addSubscripti
     const { providerId, providerName, planName, monthlyCostUsd, monthlyTokenAllowance, apiKey } = req.body;
 
     const monthlyCostCents = Math.round(monthlyCostUsd * 100);
-    const renewalDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const renewalDate = new Date(Date.now() + cycleLength);
     const encryptedApiKey = apiKey && apiKey.trim() ? encryptString(apiKey.trim()) : null;
 
     const subscription = await prisma.userSubscription.create({
@@ -298,13 +289,9 @@ userSubscriptionsRouter.post('/:id/meter', requireUserAuth, async (req: UserAuth
       });
     }
 
-    const updated = await prisma.userSubscription.update({
-      where: { id },
-      data: {
-        tokensUsed: sub.tokensUsed + Number(tokensToMeter),
-        apiCallsUsed: sub.apiCallsUsed + 1,
-      },
-    });
+    const tokens = z.coerce.number().int().positive().max(2_000_000_000).safeParse(tokensToMeter);
+    if (!tokens.success) return res.status(400).json({ success: false, message: 'Enter a positive integer token count.' });
+    const updated = await meterSubscription(userId, id, tokens.data);
 
     cacheService.delPattern(`user_subs_${userId}`);
 

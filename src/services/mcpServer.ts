@@ -1,3 +1,4 @@
+import { elapsedDays, meterSubscription, refreshCycles } from './subscriptionCycle';
 import { z } from 'zod';
 import { cacheService } from './cacheService';
 import { prisma } from '../db';
@@ -119,7 +120,7 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
           jsonrpc: '2.0',
           id,
           result: {
-            protocolVersion: '2024-11-05',
+            protocolVersion: req.params?.protocolVersion === '2024-11-05' ? '2024-11-05' : '2025-06-18',
             capabilities: {
               tools: {},
             },
@@ -163,6 +164,7 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
           if (userId) whereClause.userId = userId;
           if (args.providerId) whereClause.providerId = args.providerId.toLowerCase();
 
+          await refreshCycles(userId);
           const subs = await prisma.userSubscription.findMany({
             where: whereClause,
             orderBy: { createdAt: 'desc' },
@@ -171,7 +173,7 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
           const formatted = subs.map((s) => {
             const tokensRemaining = Math.max(0, s.monthlyTokenAllowance - s.tokensUsed);
             const percentUtilized = Math.min(100, Math.round((s.tokensUsed / s.monthlyTokenAllowance) * 100));
-            const prediction = predictQuotaExhaustion(s.id, s.providerName, s.monthlyTokenAllowance, s.tokensUsed, 10);
+            const prediction = predictQuotaExhaustion(s.id, s.providerName, s.monthlyTokenAllowance, s.tokensUsed, elapsedDays(s.renewalDate));
 
             return {
               id: s.id,
@@ -257,13 +259,7 @@ export async function handleMcpRequest(req: McpJsonRpcRequest, defaultUserId?: s
             });
 
             if (sub) {
-              updatedSub = await prisma.userSubscription.update({
-                where: { id: sub.id },
-                data: {
-                  tokensUsed: { increment: totalTokens },
-                  apiCallsUsed: { increment: 1 },
-                },
-              });
+              updatedSub = await meterSubscription(userId, sub.id, totalTokens);
               cacheService.delPattern(`user_subs_${userId}`);
             }
           }
