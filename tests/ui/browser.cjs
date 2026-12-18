@@ -165,7 +165,10 @@ async function run() {
       await p.keyboard.press('Escape');
       assert.equal(await d.getByPlaceholder('e.g., Pay-as-you-go').inputValue(),'Unfinished plan');
       for (const name of ['Anthropic','Groq Cloud','DeepSeek AI','Google Gemini','Custom AI Provider','OpenAI']) await button(d,name).click();
+      await d.getByPlaceholder('Enter a provider API key').fill('test-provider-fixture');
       await d.locator('button[type=submit]').click();
+      await p.getByPlaceholder('resp_…').fill('resp_browserfixture'); await button(p,'Import usage').click();
+      await waitText(p,'OpenAI usage recorded.');
       await button(p,'Sync OpenAI').click(); await button(p,'Sync providers').click(); await waitText(p,/Synced .* of .* providers/);
       const form=p.locator('form').filter({has:p.locator('#simulation-prompt')});
       for(const choice of await form.locator('button[type=button]').all()) await choice.click();
@@ -184,6 +187,18 @@ async function run() {
       await p.getByText('Install the LLM Meter plugin in a supported AI app',{exact:true}).click();
       await download(p,p.getByRole('link',{name:'Download the native plugin ZIP'}),'PK');
       await button(p,'Revoke all plugin access to this workspace').click(); await waitText(p,'Plugin report access revoked.');
+    });
+    await check('verify, replace and disconnect an enterprise reporting key and browse two report pages',async()=>{
+      await p.goto(base+'/?view=data-sources');
+      await p.getByLabel('Reporting source').selectOption('chatgpt');
+      await p.getByLabel('ChatGPT workspace ID').fill('fixture');
+      const key=p.getByLabel(/Workspace admin key/);
+      await key.fill('test-reporting-fixture'); await button(p,'Verify and connect').click();
+      await button(p,'Verify replacement key').waitFor();
+      await key.fill('test-reporting-replacement'); await button(p,'Verify replacement key').click();
+      await waitText(p,/Reporting access verified/);
+      await nav(p,'Overview'); await button(p,'Next people').click(); await button(p,'Previous people').click();
+      await nav(p,'Data sources'); await button(p,'Disconnect provider').click(); await waitText(p,'Provider disconnected.');
     });
     await check('personal export file selection, preview, save, sort and list expansion',async()=>{
       await p.goto(base+'/?view=personal-history');
@@ -223,6 +238,20 @@ async function run() {
       }
       await button(d,'Close').click();
       for(const name of ['Privacy','Terms']) {await button(p.locator('footer'),name).click(); await dialog(p).waitFor(); await p.keyboard.press('Escape');}
+    });
+    await check('cancel and approve plugin workspace consent with a local callback fixture',async()=>{
+      const redirect='https://claude.ai/api/mcp/auth_callback';
+      const registered=await p.request.post(base+'/api/v1/native/register',{data:{redirect_uris:[redirect]}});
+      assert.equal(registered.status(),201);
+      const params=new URLSearchParams({native_consent:'1',client_id:(await registered.json()).client_id,redirect_uri:redirect,
+        response_type:'code',code_challenge:'A'.repeat(43),code_challenge_method:'S256',state:'ui-test'});
+      const consent=base+'/?'+params;
+      await p.goto(consent); await p.getByRole('link',{name:'Cancel and return to dashboard'}).click();
+      await p.goto(consent);
+      await p.route(redirect+'*',route=>route.fulfill({contentType:'text/plain',body:'Test callback received'}));
+      await button(p,'Allow read access').click(); await waitText(p,'Test callback received');
+      assert.equal(new URL(p.url()).searchParams.get('state'),'ui-test');
+      assert.ok(new URL(p.url()).searchParams.get('code')); await p.unroute(redirect+'*');
     });
     await check('password recovery form, retry, reset and sign-in with the new password', async()=>{
       await p.goto(base); await button(p,'Sign out').click(); await button(p,'Sign in').click();
