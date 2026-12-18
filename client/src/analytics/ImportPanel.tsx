@@ -31,7 +31,7 @@ export function ImportPanel({
   onSaved,
 }: {
   space: string;
-  onSaved: (time: string) => void;
+  onSaved: (time: string, message: string) => void;
 }) {
   const [task, setTask] = useState(''),
     [review, setReview] = useState(false),
@@ -79,13 +79,7 @@ export function ImportPanel({
         rows[0].time,
       );
       reset();
-      setMessage(
-        added +
-          ' events added. ' +
-          (rows.length - added) +
-          ' already imported.',
-      );
-      onSaved(latest);
+      onSaved(latest, added + (added === 1 ? ' event added. ' : ' events added. ') + (rows.length - added) + ' already imported.');
     } catch (e) {
       setMessage((e as Error).message + ' You can retry this file safely.');
     } finally {

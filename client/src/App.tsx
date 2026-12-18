@@ -307,7 +307,7 @@ export function App() {
                     {subsData.totalMonthlySpendConverted || '$0.00'}
                   </div>
                   <p className="text-[11px] font-mono text-zinc-500">
-                    Converted from USD at live rate
+                    Converted from USD using reference rates
                   </p>
                 </div>
 

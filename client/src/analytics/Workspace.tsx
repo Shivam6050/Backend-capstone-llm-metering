@@ -276,6 +276,7 @@ export function Workspace({
     [loading, setLoading] = useState(true),
     [err, setErr] = useState(''),
     [revision, reload] = useState(0);
+  const [importNotice, setImportNotice] = useState('');
   const [feed, setFeed] = useState<'combined' | 'imports' | 'runtime'>('combined');
   const [dim, setDim] = useState<Dimension>('actorId'),
     [filters, setFilters] = useState<Partial<Record<Dimension, string>>>({}),
@@ -290,6 +291,7 @@ export function Workspace({
     [space],
   );
   function chooseSpace(id: string) {
+    setImportNotice('');
     setSpace(id);
     if (user) {
       try { sessionStorage.setItem('llm-meter-workspace-' + user.id, id); } catch {}
@@ -368,6 +370,7 @@ export function Workspace({
     return () => window.removeEventListener('popstate', restore);
   }, []);
   function go(v: View) {
+    setImportNotice('');
     const url = new URL(location.href);
     if (viewPaths[v]) url.searchParams.set('view', viewPaths[v]);
     else url.searchParams.delete('view');
@@ -494,6 +497,7 @@ export function Workspace({
               </button>
             )}
           </div>
+          {importNotice && <p role="status" className="notice">{importNotice}</p>}
           {view !== 'Personal history' && spaceError && (
             <p className="notice" role="status">
               {spaceError}{' '}
@@ -845,12 +849,13 @@ export function Workspace({
             <ImportPanel
               key={'importpanel:' + space}
               space={space}
-              onSaved={(time) => {
+              onSaved={(time, message) => {
                 if (space === 'demo') chooseSpace('device');
                 setDate(new Date(time));
                 setFilters({});
                 reload((v) => v + 1);
                 go('Overview');
+                setImportNotice(message);
               }}
             />
           )}

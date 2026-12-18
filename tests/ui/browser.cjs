@@ -33,6 +33,9 @@ async function signup(p, email) {
   await d.getByPlaceholder('John Doe').fill('UI Tester');
   await d.locator('input[type=email]').fill(email);
   await d.locator('input[type=password]').fill('Fixture-Only-0917!');
+  for(const name of ['Terms of Service','Privacy Policy']) {
+    await button(d,name).click(); await button(dialog(p),'Close').click();
+  }
   for (const box of await d.getByRole('checkbox').all()) await box.check();
   await button(d, 'Create Free Account').click();
   await button(p, 'Sign out').waitFor();
@@ -92,6 +95,8 @@ async function run() {
       const row = {id:'ui-test',time:new Date().toISOString(),model:'fixture-model',provider:'Fixture',input:123,output:45,task:'QA'};
       await p.locator('input[type=file]').setInputFiles({name:'usage.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([row]))});
       await button(p,'Save activity').click();
+      await p.getByRole('heading',{name:'Usage overview',exact:true}).waitFor();
+      await waitText(p,'1 event added. 0 already imported.');
       await nav(p,'Attribution'); await waitText(p,'fixture-model');
     });
     await check('personal exchange preview, discard, save, source selection and delete',async()=>{
@@ -176,7 +181,7 @@ async function run() {
       await waitText(p,/Simulation recorded .*1,800 Tokens Metered/);
       await download(p,p.getByRole('link',{name:'Export events CSV'}),'time_utc');
       await menu(p); await p.locator('header select').selectOption('INR');
-      await waitText(p,/₹/); await menu(p); await download(p,p.getByRole('link',{name:'Subscription CSV'}),'Subscription ID');
+      await waitText(p,'Total Monthly Cost (INR)'); await p.locator('main').getByText('₹1,664.00',{exact:true}).first().waitFor(); await menu(p); await download(p,p.getByRole('link',{name:'Subscription CSV'}),'Subscription ID');
       await menu(p); await download(p,p.getByRole('link',{name:'Cost summary PDF'}),'%PDF');
       p.once('dialog',d=>d.accept()); await button(p,'Remove OpenAI').click(); await button(p,'Remove OpenAI').waitFor({state:'hidden'});
     });
@@ -231,6 +236,12 @@ async function run() {
         await controls.nth(index).click(); await controls.nth(index).getByText('Copied').waitFor();
         assert.ok((await p.evaluate(()=>navigator.clipboard.readText())).includes('/mcp'));
       }
+      await p.evaluate(() => {
+        Object.defineProperty(navigator.clipboard, 'writeText', { configurable:true, value: () => Promise.reject(new DOMException('Denied','NotAllowedError')) });
+      });
+      await controls.nth(indexes[0]).click();
+      await waitText(d,/Clipboard access is unavailable/);
+      await p.evaluate(() => { delete navigator.clipboard.writeText; });
       for (const option of await d.locator('select option').evaluateAll(els=>els.map(e=>e.value))) {
         await d.locator('select').selectOption(option);
         const reply=p.waitForResponse(r=>r.url()===base+'/mcp' && r.request().method()==='POST');
@@ -252,6 +263,15 @@ async function run() {
       await button(p,'Allow read access').click(); await waitText(p,'Test callback received');
       assert.equal(new URL(p.url()).searchParams.get('state'),'ui-test');
       assert.ok(new URL(p.url()).searchParams.get('code')); await p.unroute(redirect+'*');
+    });
+    await check('mobile billing menu, currency selector and return to analytics',async()=>{
+      await p.goto(base); await p.setViewportSize({width:390,height:844});
+      try {
+        await button(p,'Toggle navigation').click(); await button(p,'Billing tools').click(); await menu(p);
+        await p.locator('header select').selectOption('JPY'); await waitText(p,'Total Monthly Cost (JPY)');
+        await p.keyboard.press('Escape'); await button(p,/Usage analytics/).click();
+        assert.ok(await button(p,'Toggle navigation').isVisible());
+      } finally { await p.setViewportSize({width:1440,height:960}); }
     });
     await check('password recovery form, retry, reset and sign-in with the new password', async()=>{
       await p.goto(base); await button(p,'Sign out').click(); await button(p,'Sign in').click();
