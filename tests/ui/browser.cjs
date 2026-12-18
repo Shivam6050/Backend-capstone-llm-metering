@@ -69,10 +69,15 @@ async function run() {
     await check('all workspace destinations, deep links, back and forward', async () => {
       await p.goto(base);
       for (const name of ['Attribution','Prompt coach','Runtime usage','Personal history','Data sources','Team access','Overview']) {
-        await nav(p,name); const heading = await p.locator('h1').innerText();
-        await p.reload(); assert.equal(await p.locator('h1').innerText(),heading);
+        const heading = p.getByRole('heading', { level: 1, name: name === 'Overview' ? 'Usage overview' : name, exact: true });
+        await nav(p,name); await heading.waitFor();
+        await p.reload(); await heading.waitFor();
       }
-      await p.goBack(); assert.equal(await p.locator('h1').innerText(),'Team access'); await p.goForward();
+      await nav(p,'Team access'); await nav(p,'Overview');
+      await p.goBack(); await p.waitForURL('**/?view=team-access');
+      await p.getByRole('heading',{level:1,name:'Team access',exact:true}).waitFor();
+      await p.goForward(); await p.waitForURL(base+'/');
+      await p.getByRole('heading',{level:1,name:'Usage overview',exact:true}).waitFor();
     });
     await check('period, every chart bar, date arrows, ranked filters, dimensions and ledger pages',async()=>{
       await p.goto(base);
