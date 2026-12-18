@@ -55,6 +55,7 @@ interface UserSubsData {
 export function App() {
   const [billingTools, setBillingTools] = useState(false);
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [currentCurrency, setCurrentCurrency] = useState<string>('USD');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [resetToken, setResetToken] = useState(() =>
@@ -83,7 +84,7 @@ export function App() {
 
   const checkSession = async () => {
     try {
-      const res = await fetch('/api/v1/auth/me');
+      const res = await fetch('/api/v1/auth/me', { signal: AbortSignal.timeout(8000) });
       if (res.headers.get('content-type')?.includes('application/json')) {
         const data = await res.json();
         if (res.ok && data.success) {
@@ -96,6 +97,8 @@ export function App() {
       }
     } catch (err) {
       console.error('Session check error:', err);
+    } finally {
+      setSessionReady(true);
     }
   };
 
@@ -190,7 +193,7 @@ export function App() {
       setLastResponse({ status: res.status, body });
       await fetchUserSubscriptions(currentCurrency);
       if (!res.ok) return body;
-      setSyncToast(`Simulation recorded (${params.provider.toUpperCase()} · ${(params.inputTokens + params.outputTokens).toLocaleString()} Tokens Metered)`);
+      setSyncToast(`Simulation recorded (${params.provider.toUpperCase()} · ${body.data.metrics.totalTokens.toLocaleString()} Tokens Metered)`);
       setTimeout(() => setSyncToast(null), 4000);
       return body;
     } catch (err: any) {
@@ -254,6 +257,8 @@ export function App() {
     }
   };
 
+  if (!sessionReady) return <main className="p-6" role="status">Opening your workspace…</main>;
+
   function openProvider(providerId?: string) {
     if (!user) {
       setIsAuthOpen(true);
@@ -307,7 +312,7 @@ export function App() {
                     {subsData.totalMonthlySpendConverted || '$0.00'}
                   </div>
                   <p className="text-[11px] font-mono text-zinc-500">
-                    Converted from USD at live rate
+                    Converted from USD using reference rates
                   </p>
                 </div>
 
@@ -559,8 +564,8 @@ export function App() {
       {!user && syncToast && <p role="status" className="mx-3 my-2 text-sm text-amber-200">{syncToast}</p>}
 
       {/* Modals */}
-      <AuthModal
-        isOpen={isAuthOpen}
+      {isAuthOpen && <AuthModal
+        isOpen
         onClose={() => setIsAuthOpen(false)}
         onLoginSuccess={(u) => {
           setUser(u);
@@ -568,7 +573,7 @@ export function App() {
         onOpenForgotPassword={() => { setIsAuthOpen(false); setIsForgotPasswordOpen(true); }}
         onOpenTerms={() => setIsTermsOpen(true)}
         onOpenPrivacy={() => setIsPrivacyOpen(true)}
-      />
+      />}
 
       {isForgotPasswordOpen && (
         <ForgotPasswordModal
@@ -580,14 +585,12 @@ export function App() {
       )}
 
       {isAddSubOpen && <AddSubscriptionModal
+        key={providerPreset ?? "default"}
         isOpen
         initialProvider={providerPreset}
         onClose={() => setIsAddSubOpen(false)}
         onAdded={() => fetchUserSubscriptions(currentCurrency)}
-        onOpenApiKeyGuide={() => {
-          setIsAddSubOpen(false);
-          setIsApiKeyGuideOpen(true);
-        }}
+        onOpenApiKeyGuide={() => setIsApiKeyGuideOpen(true)}
       />}
 
       <ApiKeyGuideModal
