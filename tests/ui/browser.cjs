@@ -5,11 +5,15 @@ const { readFile } = require('node:fs/promises');
 const { chromium } = require('playwright-core');
 const base = 'http://127.0.0.1:3000';
 const failures = [];
+let remaining = Infinity, resetAt = 0;
 const button = (scope, name) => scope.getByRole('button', { name, exact: typeof name === 'string' });
 const nav = (p, name) => button(p.getByRole('navigation', { name: 'Workspace' }), name).click();
 const dialog = p => p.locator('dialog[open]').last();
 const waitText = (scope, text) => scope.getByText(text, { exact: typeof text === 'string' }).first().waitFor();
 async function check(name, action) {
+  if (remaining < 35 && resetAt > Date.now()) {
+    await new Promise(resolve => setTimeout(resolve, resetAt - Date.now() + 1000));
+  }
   try { await action(); console.log('PASS', name); }
   catch (e) { failures.push(name); console.error('FAIL', name, e.message.slice(0, 1050)); }
 }
@@ -39,6 +43,13 @@ async function run() {
   const context = await browser.newContext({viewport:{width:1440,height:960}, permissions:['clipboard-read','clipboard-write']});
   const p = await context.newPage();
   p.setDefaultTimeout(5500);
+  p.on('response', response => {
+    const headers = response.headers();
+    if (headers['ratelimit-remaining'] !== undefined) {
+      remaining = Number(headers['ratelimit-remaining']);
+      resetAt = Date.now() + Number(headers['ratelimit-reset'] || 0) * 1000;
+    }
+  });
   p.on('pageerror', e => { failures.push('Browser exception: ' + e.message); });
   const email = randomUUID() + '@example.test';
   try {
@@ -106,7 +117,7 @@ async function run() {
     await check('sign-up, sign-out and sign-in',async()=>{
       await signup(p,email); await button(p,'Sign out').click(); await button(p,'Sign in').click();
       const d=dialog(p);
-      if(await d.getByPlaceholder('John Doe').isVisible()) await button(d,'Sign In').click();
+      assert.equal(await d.locator('input[type=password]').inputValue(),'');
       await d.locator('input[type=email]').fill(email); await d.locator('input[type=password]').fill('Fixture-Only-0917!');
       await d.locator('button[type=submit]').click(); await button(p,'Sign out').waitFor();
     });
@@ -134,7 +145,7 @@ async function run() {
         await button(d,name).click(); await waitText(d,name+' API Key Setup');
       }
       await button(d,/Connect OpenRouter Now/).click();
-      assert.match(await dialog(p).innerText(), /OpenRouter/);
+      assert.equal(await dialog(p).getByPlaceholder('e.g., Pay-as-you-go').inputValue(),'Pay-as-you-go');
       await p.keyboard.press('Escape');
     });
     await check('provider setup, single and bulk sync, simulator, CSV/PDF downloads and removal',async()=>{
@@ -157,8 +168,13 @@ async function run() {
     await check('MCP copy controls, four tool calls and modal close',async()=>{
       await p.goto(base); await button(p,'Billing tools').click(); await menu(p); await button(p,'MCP server').click();
       const d=dialog(p);
-      for(const copy of await d.getByRole('button',{name:'Copy JSON'}).all()) {
-        await copy.click(); assert.match(await p.evaluate(()=>navigator.clipboard.readText()),/mcpServers/);
+      const controls = d.locator('button');
+      const labels = await controls.allInnerTexts();
+      const indexes = labels.flatMap((label, index) => /^Copy( JSON)?$/i.test(label.trim()) ? [index] : []);
+      assert.equal(indexes.length, 3);
+      for(const index of indexes) {
+        await controls.nth(index).click(); await controls.nth(index).getByText('Copied').waitFor();
+        assert.ok((await p.evaluate(()=>navigator.clipboard.readText())).includes('/mcp'));
       }
       for (const option of await d.locator('select option').evaluateAll(els=>els.map(e=>e.value))) {
         await d.locator('select').selectOption(option);

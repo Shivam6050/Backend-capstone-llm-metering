@@ -8,6 +8,7 @@ interface McpModalProps {
 }
 
 export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
+  const [copyError, setCopyError] = useState('');
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
   const [testMethod, setTestMethod] = useState<string>('get_llm_usage');
   const [testOutput, setTestOutput] = useState<any | null>(null);
@@ -43,10 +44,16 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     2
   );
 
-  const handleCopy = (text: string, section: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedSection(section);
-    setTimeout(() => setCopiedSection(null), 2000);
+  const handleCopy = async (text: string, section: string) => {
+    setCopyError('');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSection(section);
+      setTimeout(() => setCopiedSection(current => current === section ? null : current), 2000);
+    } catch {
+      setCopiedSection(null);
+      setCopyError('Clipboard access is unavailable. Select the displayed text and copy it manually.');
+    }
   };
 
   const handleRunTest = async () => {
@@ -179,6 +186,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          {copyError && <p role="status">{copyError}</p>}
           {/* Exposed MCP Tools List */}
           <div className="space-y-2.5">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">Available MCP Tools for AI Agents</h3>

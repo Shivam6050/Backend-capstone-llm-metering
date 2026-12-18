@@ -60,6 +60,10 @@ app.use((req, res, next) => {
   }
   next();
 });
+// Serve built assets without consuming the API request budget on each reload.
+const clientBuildPath = path.join(__dirname, '../client/dist');
+app.use(express.static(clientBuildPath));
+
 app.use(globalRateLimiter);
 
 // 2. Stripe Webhook (MUST be mounted BEFORE express.json to preserve raw Buffer)
@@ -94,9 +98,6 @@ app.use(usageEventsRouter);
 app.use(checkoutRouter);
 
 // 7. Static Client Assets (React SPA)
-const clientBuildPath = path.join(__dirname, '../client/dist');
-app.use(express.static(clientBuildPath));
-
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api') || req.path === '/healthz' || req.path === '/generate' || req.path === '/usage' || req.path.startsWith('/mcp')) {
     return next();

@@ -17,6 +17,7 @@ const PRESET_PROVIDERS = [
   { id: 'groq', name: 'Groq Cloud', defaultPlan: 'Pay-as-you-go', defaultCost: 0, defaultTokens: 5000000 },
   { id: 'deepseek', name: 'DeepSeek AI', defaultPlan: 'Developer API', defaultCost: 0, defaultTokens: 10000000 },
   { id: 'gemini', name: 'Google Gemini', defaultPlan: 'Gemini Advanced', defaultCost: 20, defaultTokens: 4000000 },
+  { id: 'openrouter', name: 'OpenRouter', defaultPlan: 'Pay-as-you-go', defaultCost: 0, defaultTokens: 1000000 },
   { id: 'custom', name: 'Custom AI Provider', defaultPlan: 'Pro Tier', defaultCost: 15, defaultTokens: 1000000 },
 ];
 

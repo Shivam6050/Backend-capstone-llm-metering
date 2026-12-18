@@ -289,10 +289,16 @@ export function Workspace({
     () => (space === 'demo' ? demo(new Date()) : []),
     [space],
   );
+  function chooseSpace(id: string) {
+    setSpace(id);
+    if (user) {
+      try { sessionStorage.setItem('llm-meter-workspace-' + user.id, id); } catch {}
+    }
+  }
   async function refreshSpaces(id: string) {
     const updated = await api<Space[]>('');
     setSpaces(updated);
-    setSpace(id);
+    chooseSpace(id);
     setFilters({});
     setSpaceError('');
   }
@@ -303,7 +309,10 @@ export function Workspace({
       .then((list) => {
         if (!c.signal.aborted) {
           setSpaces(list);
-          setSpace(list.find((s) => s.personal)?.id ?? 'device');
+          let previous: string | null = null;
+          try { previous = sessionStorage.getItem('llm-meter-workspace-' + user.id); } catch {}
+          const available = previous === 'device' || previous === 'demo' || list.some(s => s.id === previous);
+          setSpace(previous && available ? previous : list.find(s => s.personal)?.id ?? 'device');
           setSpaceError('');
         }
       })
@@ -446,7 +455,7 @@ export function Workspace({
             <select
               value={space}
               onChange={(e) => {
-                setSpace(e.target.value);
+                chooseSpace(e.target.value);
                 setFilters({});
                 setPage(0);
               }}
@@ -826,18 +835,18 @@ export function Workspace({
               )}
             </>
           )}
-          {view === 'Runtime usage' && <RuntimeUsage key={space} space={user && active ? space : undefined} from={from} to={to} period={period} setup={()=>go('Data sources')} />}
+          {view === 'Runtime usage' && <RuntimeUsage key={'runtimeusage:' + space} space={user && active ? space : undefined} from={from} to={to} period={period} setup={()=>go('Data sources')} />}
           {view === 'Personal history' && <PersonalHistory from={from} to={to} period={period} onDate={setDate} />}
-          {view === 'Data sources' && (user && active ? <Collector key={space} space={space} /> : <section className="ux-card import-card"><h2>Automatic runtime tracking</h2><p>Use your personal or team workspace to connect Codex hooks or the Claude Code telemetry bridge.</p>{!user && <button className="ux-primary" onClick={onAuth}>Sign in to connect a runtime</button>}<a className="ux-outline" href="/llm-meter-plugin.zip" download>Download plugin and setup guide</a></section>)}
+          {view === 'Data sources' && (user && active ? <Collector key={'collector:' + space} space={space} /> : <section className="ux-card import-card"><h2>Automatic runtime tracking</h2><p>Use your personal or team workspace to connect Codex hooks or the Claude Code telemetry bridge.</p>{!user && <button className="ux-primary" onClick={onAuth}>Sign in to connect a runtime</button>}<a className="ux-outline" href="/llm-meter-plugin.zip" download>Download plugin and setup guide</a></section>)}
           {view === 'Data sources' && <section className="ux-card import-card"><h2>Personal ChatGPT and Claude exports</h2><p>Explore visible prompt and reply estimates from your personal account, including conversations saved from mobile.</p><button className="ux-outline" onClick={() => go('Personal history')}>Import personal chat history</button></section>}
           {view === 'Data sources' && <NativeSources key={'native-'+space} space={active} signed={!!user} signIn={onAuth} />}
-          {view === 'Data sources' && <BrowserConnector key={space} space={active} signed={!!user} signIn={onAuth} />}
+          {view === 'Data sources' && <BrowserConnector key={'browserconnector:' + space} space={active} signed={!!user} signIn={onAuth} />}
           {view === 'Data sources' && (
             <ImportPanel
-              key={space}
+              key={'importpanel:' + space}
               space={space}
               onSaved={(time) => {
-                if (space === 'demo') setSpace('device');
+                if (space === 'demo') chooseSpace('device');
                 setDate(new Date(time));
                 setFilters({});
                 reload((v) => v + 1);
@@ -848,7 +857,7 @@ export function Workspace({
 
           {view === 'Team access' && (
             <Teams
-              key={space}
+              key={'teams:' + space}
               signed={!!user}
               space={active}
               onSignIn={onAuth}

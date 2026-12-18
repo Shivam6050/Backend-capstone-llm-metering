@@ -559,8 +559,8 @@ export function App() {
       {!user && syncToast && <p role="status" className="mx-3 my-2 text-sm text-amber-200">{syncToast}</p>}
 
       {/* Modals */}
-      <AuthModal
-        isOpen={isAuthOpen}
+      {isAuthOpen && <AuthModal
+        isOpen
         onClose={() => setIsAuthOpen(false)}
         onLoginSuccess={(u) => {
           setUser(u);
@@ -568,7 +568,7 @@ export function App() {
         onOpenForgotPassword={() => { setIsAuthOpen(false); setIsForgotPasswordOpen(true); }}
         onOpenTerms={() => setIsTermsOpen(true)}
         onOpenPrivacy={() => setIsPrivacyOpen(true)}
-      />
+      />}
 
       {isForgotPasswordOpen && (
         <ForgotPasswordModal
