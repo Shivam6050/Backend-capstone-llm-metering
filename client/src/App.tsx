@@ -55,6 +55,7 @@ interface UserSubsData {
 export function App() {
   const [billingTools, setBillingTools] = useState(false);
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [currentCurrency, setCurrentCurrency] = useState<string>('USD');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [resetToken, setResetToken] = useState(() =>
@@ -83,7 +84,7 @@ export function App() {
 
   const checkSession = async () => {
     try {
-      const res = await fetch('/api/v1/auth/me');
+      const res = await fetch('/api/v1/auth/me', { signal: AbortSignal.timeout(8000) });
       if (res.headers.get('content-type')?.includes('application/json')) {
         const data = await res.json();
         if (res.ok && data.success) {
@@ -96,6 +97,8 @@ export function App() {
       }
     } catch (err) {
       console.error('Session check error:', err);
+    } finally {
+      setSessionReady(true);
     }
   };
 
@@ -253,6 +256,8 @@ export function App() {
       setSingleSyncingId(null);
     }
   };
+
+  if (!sessionReady) return <main className="p-6" role="status">Opening your workspace…</main>;
 
   function openProvider(providerId?: string) {
     if (!user) {

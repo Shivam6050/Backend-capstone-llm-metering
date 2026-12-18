@@ -11,7 +11,7 @@ const nav = (p, name) => button(p.getByRole('navigation', { name: 'Workspace' })
 const dialog = p => p.locator('dialog[open]').last();
 const waitText = (scope, text) => scope.getByText(text, { exact: typeof text === 'string' }).first().waitFor();
 async function check(name, action) {
-  if (remaining < 35 && resetAt > Date.now()) {
+  if (remaining < 60 && resetAt > Date.now()) {
     await new Promise(resolve => setTimeout(resolve, resetAt - Date.now() + 1000));
   }
   try { await action(); console.log('PASS', name); }
@@ -21,6 +21,16 @@ async function download(p, control, signature) {
   const [file] = await Promise.all([p.waitForEvent('download'), control.click()]);
   const bytes = await readFile(await file.path());
   assert.ok(bytes.subarray(0, 250).toString().includes(signature), file.suggestedFilename());
+}
+async function submit(p, path, control, expectedStatus) {
+  const [response] = await Promise.all([
+    p.waitForResponse(r => new URL(r.url()).pathname.endsWith(path) && r.request().method() === 'POST'),
+    control.click(),
+  ]);
+  if (response.status() !== expectedStatus) {
+    const error = await response.json().catch(() => ({}));
+    throw Error(path + ' returned ' + response.status() + ' (' + (error.error || 'request failed') + ')');
+  }
 }
 async function menu(p) {
   const element = p.locator('header details');
@@ -45,7 +55,7 @@ async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const context = await browser.newContext({viewport:{width:1440,height:960}, permissions:['clipboard-read','clipboard-write']});
   const p = await context.newPage();
-  p.setDefaultTimeout(5500);
+  p.setDefaultTimeout(10000);
   p.on('response', response => {
     const headers = response.headers();
     if (headers['ratelimit-remaining'] !== undefined) {
@@ -139,7 +149,7 @@ async function run() {
         await member.getByLabel('Select workspace').locator('option:checked').filter({hasText:'QA workspace'}).waitFor({state:'attached'});
       } finally { await memberContext.close(); }
       await button(p,'Revoke access').click(); await button(p,'Revoke access').waitFor({state:'hidden'});
-      await nav(p,'Data sources'); await button(p,'Generate replacement key').click();
+      await nav(p,'Data sources'); await submit(p,'/collector',button(p,'Generate replacement key'),201);
       assert.match(await p.getByLabel('Copy your key now').inputValue(),/^lmw_/);
       await button(p,'Revoke key').click(); await p.getByLabel('Copy your key now').waitFor({state:'hidden'});
     });
@@ -171,8 +181,9 @@ async function run() {
       assert.equal(await d.getByPlaceholder('e.g., Pay-as-you-go').inputValue(),'Unfinished plan');
       for (const name of ['Anthropic','Groq Cloud','DeepSeek AI','Google Gemini','Custom AI Provider','OpenAI']) await button(d,name).click();
       await d.getByPlaceholder('Enter a provider API key').fill('test-provider-fixture');
-      await d.locator('button[type=submit]').click();
-      await p.getByPlaceholder('resp_…').fill('resp_browserfixture'); await button(p,'Import usage').click();
+      await submit(p,'/user/subscriptions',d.locator('button[type=submit]'),201);
+      await d.waitFor({state:'hidden'});
+      await p.getByPlaceholder('resp_…').fill('resp_browserfixture'); await submit(p,'/usage-events/openai',button(p,'Import usage'),200);
       await waitText(p,'OpenAI usage recorded.');
       await button(p,'Sync OpenAI').click(); await button(p,'Sync providers').click(); await waitText(p,/Synced .* of .* providers/);
       const form=p.locator('form').filter({has:p.locator('#simulation-prompt')});
