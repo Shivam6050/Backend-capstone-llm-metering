@@ -125,6 +125,14 @@ async function run() {
       await nav(p,'Team access'); await p.getByPlaceholder('Workspace name').fill('QA workspace');
       await button(p,'Create workspace').click(); await p.getByPlaceholder('Department or team').fill('Engineering');
       await button(p,'Generate invite').click(); await waitText(p,/Pending invite/);
+      const invitation = await p.getByLabel(/Share privately/).inputValue();
+      const memberContext=await browser.newContext();
+      try {
+        const member=await memberContext.newPage(); member.setDefaultTimeout(5500);
+        await signup(member,randomUUID()+'@example.test'); await nav(member,'Team access');
+        await member.getByPlaceholder('Single-use invite code').fill(invitation); await button(member,'Join team').click();
+        await member.getByLabel('Select workspace').locator('option:checked').filter({hasText:'QA workspace'}).waitFor({state:'attached'});
+      } finally { await memberContext.close(); }
       await button(p,'Revoke access').click(); await button(p,'Revoke access').waitFor({state:'hidden'});
       await nav(p,'Data sources'); await button(p,'Generate replacement key').click();
       assert.match(await p.getByLabel('Copy your key now').inputValue(),/^lmw_/);
@@ -152,18 +160,50 @@ async function run() {
       await p.goto(base); await button(p,'Billing tools').click();
       await button(p.locator('header'),'Track provider').click();
       const d=dialog(p);
+      await d.getByPlaceholder('e.g., Pay-as-you-go').fill('Unfinished plan');
+      await d.getByRole('button',{name:/guide|how to get/i}).click();
+      await p.keyboard.press('Escape');
+      assert.equal(await d.getByPlaceholder('e.g., Pay-as-you-go').inputValue(),'Unfinished plan');
       for (const name of ['Anthropic','Groq Cloud','DeepSeek AI','Google Gemini','Custom AI Provider','OpenAI']) await button(d,name).click();
       await d.locator('button[type=submit]').click();
       await button(p,'Sync OpenAI').click(); await button(p,'Sync providers').click(); await waitText(p,/Synced .* of .* providers/);
       const form=p.locator('form').filter({has:p.locator('#simulation-prompt')});
       for(const choice of await form.locator('button[type=button]').all()) await choice.click();
       await button(form,'OpenAI').click(); await form.locator('button[type=submit]').click();
-      await waitText(p,/Simulation recorded/);
+      await waitText(p,/Simulation recorded .*1,800 Tokens Metered/);
       await download(p,p.getByRole('link',{name:'Export events CSV'}),'time_utc');
       await menu(p); await p.locator('header select').selectOption('INR');
       await waitText(p,/₹/); await menu(p); await download(p,p.getByRole('link',{name:'Subscription CSV'}),'Subscription ID');
       await menu(p); await download(p,p.getByRole('link',{name:'Cost summary PDF'}),'%PDF');
       p.once('dialog',d=>d.accept()); await button(p,'Remove OpenAI').click(); await button(p,'Remove OpenAI').waitFor({state:'hidden'});
+    });
+    await check('signed-in connector setup, missing extension feedback and access revocation',async()=>{
+      await p.goto(base+'/?view=runtime'); await button(p,'Open data sources').click();
+      await button(p,'Connect this browser').click(); await waitText(p,/Install the connector in this browser/);
+      await button(p,'Revoke uploads').click(); await waitText(p,/uploads .* revoked/);
+      await p.getByText('Install the LLM Meter plugin in a supported AI app',{exact:true}).click();
+      await download(p,p.getByRole('link',{name:'Download the native plugin ZIP'}),'PK');
+      await button(p,'Revoke all plugin access to this workspace').click(); await waitText(p,'Plugin report access revoked.');
+    });
+    await check('personal export file selection, preview, save, sort and list expansion',async()=>{
+      await p.goto(base+'/?view=personal-history');
+      const when = new Date().toISOString();
+      const chats = Array.from({length:12},(_,i)=>({uuid:'chat-'+i,name:'Fixture conversation '+i,
+        chat_messages:[{uuid:'msg-'+i,sender:'human',created_at:when,text:'Example prompt.'}]}));
+      await p.getByLabel('Choose chat export files').setInputFiles({name:'conversations.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(chats))});
+      await button(p,'Save to this browser').click(); await p.getByLabel('Provider',{exact:true}).selectOption('Claude');
+      for(const order of ['input','output','total']) await p.getByLabel('Sort conversations').selectOption(order);
+      await button(p,'Show more conversations').click(); await waitText(p,'Fixture conversation 11');
+      await p.getByText('How to get your export',{exact:true}).click();
+      await button(p,'Clear imported history').click(); await button(p,'Delete personal history').click();
+    });
+    await check('overview shortcuts and prompt coach cost assumptions',async()=>{
+      await p.goto(base); await p.getByLabel('Select workspace').selectOption('demo');
+      await button(p,'Explore').click(); await nav(p,'Overview'); await button(p,'Review').click();
+      await p.getByPlaceholder('Your rate').fill('2'); await p.getByLabel('Input reduction').selectOption('50');
+      assert.match(await p.locator('.scenario-result').innerText(),/fewer tokens/);
+      await button(p,'Get the browser connector').click(); await button(p,'Import personal chat history').click();
+      assert.match(p.url(),/view=personal-history/);
     });
     await check('MCP copy controls, four tool calls and modal close',async()=>{
       await p.goto(base); await button(p,'Billing tools').click(); await menu(p); await button(p,'MCP server').click();
@@ -183,6 +223,24 @@ async function run() {
       }
       await button(d,'Close').click();
       for(const name of ['Privacy','Terms']) {await button(p.locator('footer'),name).click(); await dialog(p).waitFor(); await p.keyboard.press('Escape');}
+    });
+    await check('password recovery form, retry, reset and sign-in with the new password', async()=>{
+      await p.goto(base); await button(p,'Sign out').click(); await button(p,'Sign in').click();
+      let d=dialog(p); await button(d,'Forgot Password?').click();
+      const requestLink=async()=>{
+        await d.getByPlaceholder('name@company.com').fill(email); await button(d,'Send Password Reset Link').click();
+        await d.getByPlaceholder('Paste token from email...').waitFor();
+      };
+      await requestLink(); await button(d,/Request a new token/).click(); await requestLink();
+      // The test server writes recovery emails to its temporary test log. Never print the token.
+      const log=await readFile(process.env.RUNNER_TEMP+'/meter-ui-server.log','utf8');
+      const token=[...log.matchAll(/Token: ([0-9a-f]{64})/g)].at(-1)?.[1];
+      assert.ok(token,'Missing fixture reset email');
+      await d.getByPlaceholder('Paste token from email...').fill(token);
+      await d.getByPlaceholder('At least 6 characters').fill('Changed-Only-For-QA-0917!');
+      await button(d,'Update Password').click(); await button(d,'Sign in').click();
+      await d.locator('input[type=email]').fill(email); await d.locator('input[type=password]').fill('Changed-Only-For-QA-0917!');
+      await d.locator('button[type=submit]').click(); await button(p,'Sign out').waitFor();
     });
   } finally { await browser.close(); }
   assert.deepEqual(failures, [], 'Browser workflow failures');

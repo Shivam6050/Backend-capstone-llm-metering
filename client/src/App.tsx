@@ -190,7 +190,7 @@ export function App() {
       setLastResponse({ status: res.status, body });
       await fetchUserSubscriptions(currentCurrency);
       if (!res.ok) return body;
-      setSyncToast(`Simulation recorded (${params.provider.toUpperCase()} · ${(params.inputTokens + params.outputTokens).toLocaleString()} Tokens Metered)`);
+      setSyncToast(`Simulation recorded (${params.provider.toUpperCase()} · ${body.data.metrics.totalTokens.toLocaleString()} Tokens Metered)`);
       setTimeout(() => setSyncToast(null), 4000);
       return body;
     } catch (err: any) {
@@ -580,14 +580,12 @@ export function App() {
       )}
 
       {isAddSubOpen && <AddSubscriptionModal
+        key={providerPreset ?? "default"}
         isOpen
         initialProvider={providerPreset}
         onClose={() => setIsAddSubOpen(false)}
         onAdded={() => fetchUserSubscriptions(currentCurrency)}
-        onOpenApiKeyGuide={() => {
-          setIsAddSubOpen(false);
-          setIsApiKeyGuideOpen(true);
-        }}
+        onOpenApiKeyGuide={() => setIsApiKeyGuideOpen(true)}
       />}
 
       <ApiKeyGuideModal
