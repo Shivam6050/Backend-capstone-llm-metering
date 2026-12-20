@@ -43,7 +43,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
       }
 
       if (res.ok && data.success) {
-        setMessage('Password reset instructions have been sent to your email. Check your inbox.');
+        setMessage(data.message);
         setStep(2);
       } else {
         setErrorMsg(data.message || 'Request failed');
@@ -153,20 +153,21 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
         ) : (
           <form onSubmit={handleResetPassword} className="space-y-4">
             <p className="text-xs text-zinc-400 font-mono">
-              Paste the reset token from the email sent to <strong className="text-white">{email}</strong>.
+              {initialToken && token === initialToken ? 'Choose a new password for your LLM Meter account.' : 'Open the link in your email, or paste its reset code below.'}
             </p>
 
-            <div>
-              <label className="block text-xs font-mono font-semibold text-zinc-300 mb-1.5">Reset Token</label>
+            {(!initialToken || token !== initialToken) && <div>
+              <label htmlFor="recovery-code" className="block text-xs font-mono font-semibold text-zinc-300 mb-1.5">Reset code</label>
               <input
                 type="text"
+                id="recovery-code"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 rounded px-3.5 py-2.5 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-500 transition-all"
                 placeholder="Paste token from email..."
                 required
               />
-            </div>
+            </div>}
 
             <div>
               <label className="block text-xs font-mono font-semibold text-zinc-300 mb-1.5">New Password</label>
@@ -193,7 +194,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
 
             <button
               type="button"
-              onClick={() => setStep(1)}
+              onClick={() => { setToken(''); setNewPassword(''); setErrorMsg(''); setMessage(''); setStep(1); }}
               className="w-full text-zinc-400 hover:text-white font-mono text-xs py-1 transition-colors"
             >
               ← Request a new token
