@@ -296,14 +296,34 @@ async function run() {
         await d.getByPlaceholder('name@company.com').fill(email); await button(d,'Send Password Reset Link').click();
         await d.getByPlaceholder('Paste token from email...').waitFor();
       };
-      await requestLink(); await button(d,/Request a new token/).click(); await requestLink();
-      // The test server writes recovery emails to its temporary test log. Never print the token.
-      const log=await readFile(process.env.RUNNER_TEMP+'/meter-ui-server.log','utf8');
-      const token=[...log.matchAll(/Token: ([0-9a-f]{64})/g)].at(-1)?.[1];
-      assert.ok(token,'Missing fixture reset email');
-      await d.getByPlaceholder('Paste token from email...').fill(token);
+      async function deliveredLink() {
+        const response = await fetch('http://127.0.0.1:8025/api/v1/message/latest');
+        assert.ok(response.ok, 'Test SMTP inbox did not receive the reset message');
+        const mail = await response.json();
+        assert.equal(mail.To[0].Address, email);
+        assert.equal(mail.Subject, 'Reset your LLM Meter password');
+        const link = mail.Text.match(/http:\/\/[^\s]+\/reset-password\?token=[a-f0-9]{64}/)?.[0];
+        assert.ok(link && new URL(link).origin === base, 'Missing reset link on the dashboard origin');
+        assert.ok(mail.HTML.includes(link), 'HTML version is missing the reset link');
+        return link;
+      }
+      await requestLink();
+      const first = await deliveredLink();
+      await button(d,/Request a new token/).click(); await requestLink();
+      const link = await deliveredLink();
+      assert.ok(link !== first, 'Second email must contain a new reset link');
+      const expired = await p.request.post(base+'/api/v1/auth/reset-password',{
+        data:{token:new URL(first).searchParams.get('token'),newPassword:'Rejected-Only-For-QA!'},
+      });
+      assert.equal(expired.status(),400);
+      await p.goto(link);
+      await d.getByText('Choose a new password for your LLM Meter account.').waitFor();
       await d.getByPlaceholder('At least 6 characters').fill('Changed-Only-For-QA-0917!');
       await button(d,'Update Password').click(); await button(d,'Sign in').click();
+      const replay = await p.request.post(base+'/api/v1/auth/reset-password',{
+        data:{token:new URL(link).searchParams.get('token'),newPassword:'Rejected-Only-For-QA!'},
+      });
+      assert.equal(replay.status(),400);
       await d.locator('input[type=email]').fill(email); await d.locator('input[type=password]').fill('Changed-Only-For-QA-0917!');
       await d.locator('button[type=submit]').click(); await button(p,'Sign out').waitFor();
     });

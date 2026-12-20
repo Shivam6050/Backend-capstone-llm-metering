@@ -14,6 +14,14 @@ jobs:
     name: Test & Build
     runs-on: ubuntu-latest
     services:
+      mailpit:
+        image: axllent/mailpit:v1.26.2
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+          MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+        ports:
+          - 1025:1025
+          - 8025:8025
       postgres:
         image: postgres:16-alpine
         env:
@@ -78,6 +86,13 @@ jobs:
       - run: npm run build:server
       - run: npm run build:client
       - name: Exercise dashboard controls in Chrome with an isolated database
+        env:
+          APP_BASE_URL: http://127.0.0.1:3000
+          EMAIL_HOST: 127.0.0.1
+          EMAIL_PORT: 1025
+          EMAIL_USER: meter-test
+          EMAIL_PASS: local-smtp-test
+          EMAIL_FROM: LLM Meter <recovery@example.test>
         run: |
           npm install --prefix "$RUNNER_TEMP/meter-ui" --no-audit --no-fund playwright-core@1.56.1
           node --require ./tests/ui/provider-fixtures.cjs dist/server.js > "$RUNNER_TEMP/meter-ui-server.log" 2>&1 &

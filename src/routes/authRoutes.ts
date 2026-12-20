@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { createUser, loginUser, generateToken, hashPassword } from '../services/authService';
 import { validateRequest } from '../middleware/validate';
-import { sendPasswordResetEmail } from '../services/emailService';
+import { recoveryAvailable, sendPasswordResetEmail } from '../services/emailService';
 import { requireUserAuth, UserAuthenticatedRequest } from '../middleware/authMiddleware';
 
 const authRouter = Router();
@@ -123,10 +123,14 @@ authRouter.post('/forgot-password', validateRequest(forgotPasswordSchema), async
   try {
     const { email } = req.body;
 
+    if (!recoveryAvailable()) {
+      return res.status(503).json({ success: false, message: 'Password recovery is temporarily unavailable. Try again later.' });
+    }
+
     // Always respond the same way regardless of whether user exists (prevent user enumeration)
     const GENERIC_RESPONSE = {
       success: true,
-      message: 'If an account with that email exists, a password reset link has been sent.',
+      message: 'If this address belongs to an account, check your inbox for a reset link and code.',
     };
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
@@ -143,12 +147,15 @@ authRouter.post('/forgot-password', validateRequest(forgotPasswordSchema), async
       data: { resetToken, resetTokenExpires },
     });
 
-    // Send email (or log to console in development — never returned in JSON response)
-    await sendPasswordResetEmail({
-      toEmail: user.email,
-      toName: user.name,
-      resetToken,
-    });
+    try {
+      await sendPasswordResetEmail({ toEmail: user.email, toName: user.name, resetToken });
+    } catch {
+      // A recipient-specific delivery error must not disclose account membership.
+      console.error('[Email] Password reset delivery failed. Check the SMTP service.');
+      await prisma.user.updateMany({
+        where: { id: user.id, resetToken }, data: { resetToken: null, resetTokenExpires: null },
+      });
+    }
 
     // SECURITY: Token is NEVER returned in the API response
     return res.status(200).json(GENERIC_RESPONSE);
@@ -156,7 +163,7 @@ authRouter.post('/forgot-password', validateRequest(forgotPasswordSchema), async
     return res.status(500).json({
       success: false,
       error: 'FORGOT_PASSWORD_FAILED',
-      message: err.message,
+      message: 'Could not process the reset request. Try again later.',
     });
   }
 });
@@ -166,37 +173,20 @@ authRouter.post('/reset-password', validateRequest(resetPasswordSchema), async (
   try {
     const { token, newPassword } = req.body;
 
-    const user = await prisma.user.findFirst({
-      where: {
-        resetToken: token,
-        resetTokenExpires: {
-          gt: new Date(),
-        },
-      },
-    });
-
-    if (!user) {
-      return res.status(400).json({
-        success: false,
-        error: 'INVALID_RESET_TOKEN',
-        message: 'Invalid or expired password reset token.',
+    const eligible = { resetToken: token, resetTokenExpires: { gt: new Date() } };
+    const user = await prisma.user.findFirst({ where: eligible, select: { id: true } });
+    if (user) {
+      const passwordHash = await hashPassword(newPassword);
+      const changed = await prisma.user.updateMany({
+        where: { id: user.id, resetToken: token, resetTokenExpires: { gt: new Date() } },
+        data: { passwordHash, resetToken: null, resetTokenExpires: null },
+      });
+      if (changed.count === 1) return res.json({
+        success: true, message: 'Password reset successfully. You can now sign in with your new password.',
       });
     }
-
-    const passwordHash = await hashPassword(newPassword);
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash,
-        resetToken: null,
-        resetTokenExpires: null,
-      },
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: 'Password reset successfully. You can now sign in with your new password.',
+    return res.status(400).json({
+      success: false, error: 'INVALID_RESET_TOKEN', message: 'Invalid or expired password reset token.',
     });
   } catch (err: any) {
     return res.status(500).json({
