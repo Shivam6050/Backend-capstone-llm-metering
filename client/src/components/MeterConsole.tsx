@@ -1,7 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight, FlaskConical, Layers3, UploadCloud } from 'lucide-react';
 
-const TokenScene = lazy(() => import('./TokenScene').then(({ TokenScene }) => ({ default: TokenScene })));
+// The stage has a CSS illustration while the optional WebGL module is unavailable.
+const TokenScene = lazy<ComponentType<{ mode: number }>>(async () => {
+  try {
+    return { default: (await import('./TokenScene')).TokenScene };
+  } catch {
+    return { default: () => null };
+  }
+});
 
 const workflows = [
   {

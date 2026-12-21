@@ -52,8 +52,16 @@ interface UserSubsData {
   subscriptions: Subscription[];
 }
 
+function isBillingLocation() {
+  const params = new URLSearchParams(location.search);
+  return params.get('panel') === 'billing' && !params.has('native_consent') && location.pathname === '/';
+}
+
 export function App() {
-  const [billingTools, setBillingTools] = useState(false);
+  const [billingTools, setBillingTools] = useState(isBillingLocation);
+  const [sessionAttempt, retrySession] = useState(0);
+  const [sessionError, setSessionError] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [currentCurrency, setCurrentCurrency] = useState<string>('USD');
@@ -82,25 +90,21 @@ export function App() {
   const [loadingAction, setLoadingAction] = useState(false);
   const [lastResponse, setLastResponse] = useState<{ status: number; body: any } | null>(null);
 
-  const checkSession = async () => {
-    try {
-      const res = await fetch('/api/v1/auth/me', { signal: AbortSignal.timeout(8000) });
-      if (res.headers.get('content-type')?.includes('application/json')) {
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setUser(data.user);
-        } else {
-          setUser(null);
-        }
-      } else {
-        setUser(null);
-      }
-    } catch (err) {
-      console.error('Session check error:', err);
-    } finally {
-      setSessionReady(true);
-    }
-  };
+  function openBilling(open: boolean) {
+    const url = new URL(location.href);
+    if (open) url.searchParams.set('panel', 'billing');
+    else url.searchParams.delete('panel');
+    url.hash = '';
+    window.history.pushState(null, '', url);
+    setBillingTools(open);
+    window.scrollTo(0, 0);
+  }
+
+  useEffect(() => {
+    const restore = () => setBillingTools(isBillingLocation());
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
 
   const fetchUserSubscriptions = async (currency: string = 'USD') => {
     subscriptionRequest.current?.abort();
@@ -128,8 +132,31 @@ export function App() {
   }, [resetToken]);
 
   useEffect(() => {
-    checkSession();
-  }, []);
+    const controller = new AbortController();
+    let current = true;
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    async function restoreSession() {
+      try {
+        const res = await fetch('/api/v1/auth/me', {signal: controller.signal, cache: 'no-store'});
+        if (res.status === 401) {
+          if (current) setUser(null);
+        } else {
+          if (!res.ok) throw Error('Session unavailable');
+          const data = await res.json();
+          if (!data.success || !data.user?.id) throw Error('Invalid session response');
+          if (current) setUser(data.user);
+        }
+        if (current) setSessionError(false);
+      } catch {
+        if (current) setSessionError(true);
+      } finally {
+        clearTimeout(timeout);
+        if (current) setSessionReady(true);
+      }
+    }
+    void restoreSession();
+    return () => { current = false; clearTimeout(timeout); controller.abort(); };
+  }, [sessionAttempt]);
 
   useEffect(() => {
     if (user && billingTools) {
@@ -143,12 +170,13 @@ export function App() {
       const res = await fetch('/api/v1/auth/logout', { method: 'POST' });
       if (!res.ok) throw new Error();
     } catch {
-      setSyncToast('Could not sign out. Try again.');
+      setLogoutError(true);
       return;
     }
     subscriptionRequest.current?.abort();
     setLastResponse(null);
     setSyncToast(null);
+    setLogoutError(false);
     setUser(null);
     setSubsData(null);
   };
@@ -270,8 +298,16 @@ export function App() {
 
   return (
     <div id="top" className="min-h-screen bg-background text-on-surface flex flex-col font-sans relative selection:bg-primary-container/30 selection:text-white">
-       {new URLSearchParams(location.search).get('native_consent')==='1' ? <NativeConsent signed={!!user} signIn={()=>setIsAuthOpen(true)}/> : !billingTools && <Workspace key={user?.id ?? 'guest'} user={user} onAuth={() => setIsAuthOpen(true)} onLogout={handleLogout} onTools={() => setBillingTools(true)} />}
-      {billingTools && <><button className="ui-button self-start m-2" onClick={()=>setBillingTools(false)}>← Usage analytics</button>
+      {sessionError && <div className="account-notice" role="alert">
+        <span>Could not check your sign-in status. Your device data is still available.</span>
+        <button type="button" onClick={() => { setSessionReady(false); retrySession(n => n + 1); }}>Retry connection</button>
+      </div>}
+      {logoutError && <div className="account-notice" role="alert">
+        <span>Sign-out could not be confirmed.</span>
+        <button type="button" onClick={handleLogout}>Retry sign-out</button>
+      </div>}
+      {new URLSearchParams(location.search).get('native_consent')==='1' ? <NativeConsent signed={!!user} signIn={()=>setIsAuthOpen(true)}/> : !billingTools && <Workspace key={user?.id ?? 'guest'} user={user} onAuth={() => setIsAuthOpen(true)} onLogout={handleLogout} onTools={() => openBilling(true)} />}
+      {billingTools && <><button className="ui-button self-start m-2" onClick={()=>openBilling(false)}>← Usage analytics</button>
       {/* Navigation Header */}
       <Header
         user={user}
@@ -568,6 +604,7 @@ export function App() {
         isOpen
         onClose={() => setIsAuthOpen(false)}
         onLoginSuccess={(u) => {
+          setSessionError(false);
           setUser(u);
         }}
         onOpenForgotPassword={() => { setIsAuthOpen(false); setIsForgotPasswordOpen(true); }}

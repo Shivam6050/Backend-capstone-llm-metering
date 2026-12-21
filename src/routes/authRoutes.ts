@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { createUser, loginUser, generateToken, hashPassword } from '../services/authService';
 import { validateRequest } from '../middleware/validate';
+import { cacheService } from '../services/cacheService';
 import { recoveryAvailable, sendPasswordResetEmail } from '../services/emailService';
 import { requireUserAuth, UserAuthenticatedRequest } from '../middleware/authMiddleware';
 
@@ -245,14 +246,16 @@ authRouter.delete('/account', requireUserAuth, validateRequest(deleteAccountSche
 
     // Atomically delete all user data (GDPR Article 17 — Right to Erasure)
     await prisma.$transaction([
+      prisma.runtimeAttempt.deleteMany({ where: { actorId: userId } }),
       prisma.browserPrompt.deleteMany({ where: { actorId: userId } }),
       prisma.workEvent.deleteMany({ where: { actorId: userId } }),
-      prisma.usageEvent.deleteMany({ where: { tenantId: userId } }),
+      // Tenant owns the billing history and its unique email address.
+      prisma.tenant.deleteMany({ where: { id: userId } }),
       prisma.userSubscription.deleteMany({ where: { userId } }),
       prisma.user.delete({ where: { id: userId } }),
     ]);
 
-    // Clear auth cookie
+    await cacheService.delPattern('user_subs_' + userId);
     res.clearCookie('token', COOKIE_OPTIONS);
 
     return res.status(200).json({

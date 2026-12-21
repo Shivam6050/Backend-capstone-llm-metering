@@ -134,8 +134,53 @@ async function run() {
       await p.setViewportSize({width:1440,height:960});
     });
     await p.setViewportSize({width:1440,height:960});
+    await check('keyboard menu stays usable on narrow and short screens', async () => {
+      await p.goto(base);
+      try {
+        for (const [width,height] of [[320,568],[568,320],[768,500],[1024,768]]) {
+          await p.setViewportSize({width,height});
+          const toggle = button(p,'Toggle navigation');
+          if (width <= 640) {
+            await toggle.focus(); await p.keyboard.press('Enter');
+            const drawer = p.getByRole('dialog',{name:'Workspace navigation'});
+            await drawer.waitFor();
+            await p.keyboard.press('Tab');
+            assert.ok(await drawer.evaluate(el=>el.contains(document.activeElement)));
+            await button(drawer,'Sign in').scrollIntoViewIfNeeded();
+            const bounds = await button(drawer,'Sign in').boundingBox();
+            assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= height + 1);
+            await p.keyboard.press('Escape'); await drawer.waitFor({state:'hidden'});
+            assert.ok(await toggle.evaluate(el=>el===document.activeElement));
+          }
+          assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
+        }
+      } finally { await p.setViewportSize({width:1440,height:960}); }
+    });
+    await check('session recovery, billing history and unavailable 3D asset',async()=>{
+      await p.route('**/api/v1/auth/me', route => route.fulfill({status:503,body:'Unavailable'}));
+      await p.goto(base+'/?view=attribution'); await button(p,'Retry connection').waitFor();
+      await p.unroute('**/api/v1/auth/me');
+      await button(p,'Retry connection').click();
+      await button(p,'Retry connection').waitFor({state:'hidden'});
+      await p.route('**/assets/TokenScene-*.js',route=>route.abort());
+      try {
+        const failedAsset=p.waitForEvent('requestfailed',{predicate:r=>r.url().includes('/assets/TokenScene-')});
+        await button(p,'Billing tools').click(); await failedAsset;
+        await button(p,'Open workspace').waitFor();
+        assert.equal(new URL(p.url()).searchParams.get('panel'),'billing');
+        await p.reload(); await button(p,'Open workspace').waitFor();
+        await p.goBack(); await p.getByRole('heading',{name:'Attribution',exact:true}).first().waitFor();
+        await p.goForward(); await button(p,'Open workspace').waitFor();
+        await button(p,/Usage analytics/).click();
+        await p.getByRole('heading',{name:'Attribution',exact:true}).first().waitFor();
+      } finally { await p.unroute('**/assets/TokenScene-*.js'); }
+    });
     await check('sign-up, sign-out and sign-in',async()=>{
-      await signup(p,email); await button(p,'Sign out').click(); await button(p,'Sign in').click();
+      await signup(p,email);
+      await p.route('**/api/v1/auth/logout',route=>route.fulfill({status:503,body:'Unavailable'}));
+      await button(p,'Sign out').click(); await p.getByRole('alert').getByText('Sign-out could not be confirmed.').waitFor();
+      await p.unroute('**/api/v1/auth/logout');
+      await button(p,'Retry sign-out').click(); await button(p,'Sign in').click();
       const d=dialog(p);
       assert.equal(await d.locator('input[type=password]').inputValue(),'');
       await d.locator('input[type=email]').fill(email); await d.locator('input[type=password]').fill('Fixture-Only-0917!');
