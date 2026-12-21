@@ -276,7 +276,13 @@ export function Workspace({
     [loading, setLoading] = useState(true),
     [err, setErr] = useState(''),
     [revision, reload] = useState(0);
+  const menuToggle = useRef<HTMLButtonElement>(null);
   const menuDialog = useRef<HTMLDialogElement>(null);
+  function dismissMenu() {
+    menuDialog.current?.close();
+    setMobile(false);
+    menuToggle.current?.focus();
+  }
   const [spaceAttempt, retrySpaces] = useState(0);
   const [importNotice, setImportNotice] = useState('');
   const [feed, setFeed] = useState<'combined' | 'imports' | 'runtime'>('combined');
@@ -449,6 +455,7 @@ export function Workspace({
       <div className="ux-body">
         <header className="ux-top">
           <button
+            ref={menuToggle}
             aria-label="Toggle navigation"
             aria-haspopup="dialog"
             aria-expanded={mobile}
@@ -486,10 +493,10 @@ export function Workspace({
           </label>}
         </header>
         {mobile && <dialog ref={menuDialog} aria-label="Workspace navigation" className="ux-drawer"
-          onCancel={event => { event.preventDefault(); setMobile(false); }}
-          onClick={event => { if (event.target === event.currentTarget) setMobile(false); }}>
+          onCancel={event => { event.preventDefault(); dismissMenu(); }}
+          onClick={event => { if (event.target === event.currentTarget) dismissMenu(); }}>
           <div className="ux-side drawer-panel">
-            <button type="button" className="drawer-close" onClick={() => setMobile(false)}>Close navigation</button>
+            <button type="button" className="drawer-close" onClick={dismissMenu}>Close navigation</button>
             {navigation}
           </div>
         </dialog>}
