@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../src/app';
 import { prisma } from '../src/db';
+import { hashPassword } from '../src/services/authService';
 import { tenantCredentials } from './tenantCredentials';
 
 describe('shared analytics workspaces', () => {
@@ -149,6 +150,30 @@ describe('shared analytics workspaces', () => {
     expect((await send([first, other])).body.added).toBe(1);
     expect((await send([first, other])).body.added).toBe(0);
     expect((await send([{ ...other, output: 99 }])).status).toBe(409);
+  });
+
+  it('removes a departing account’s billing identity and its runtime rows in shared workspaces', async () => {
+    const id = 'departing-member';
+    const email = id + '@example.test';
+    const password = 'Fixture-password-123';
+    const spaceId = 'personal-' + owner;
+    const row = { spaceId, source: 'Codex runtime', eventId: 'retention-test', time: new Date(),
+      person: 'QA member', team: 'QA', model: 'fixture', status: 'completed' };
+    try {
+      await prisma.user.create({ data: { id, name: id, email, passwordHash: await hashPassword(password) } });
+      await prisma.tenant.create({ data: { id, name: id, email, planId: 'Free' } });
+      await request(app).get(base).set('Authorization', tenantCredentials(owner)).expect(200);
+      await prisma.runtimeAttempt.createMany({ data: [id, owner].map(actorId => ({ ...row, actorId })) });
+      await request(app).delete('/api/v1/auth/account').set('Authorization', tenantCredentials(id))
+        .send({ password }).expect(200);
+      expect(await prisma.tenant.count({ where: { email } })).toBe(0);
+      expect(await prisma.runtimeAttempt.count({ where: { actorId: id } })).toBe(0);
+      expect(await prisma.runtimeAttempt.count({ where: { spaceId, actorId: owner, eventId: row.eventId } })).toBe(1);
+    } finally {
+      await prisma.runtimeAttempt.deleteMany({ where: { spaceId, eventId: row.eventId } });
+      await prisma.tenant.deleteMany({ where: { id } });
+      await prisma.user.deleteMany({ where: { id } });
+    }
   });
 
 });
