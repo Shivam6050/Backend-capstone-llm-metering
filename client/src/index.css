@@ -341,6 +341,9 @@ body:has(.app-dialog[open]) {
 }
 
 .account-notice {
+  position: sticky;
+  top: 0;
+  z-index: 45;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -886,8 +886,12 @@ td small {
     display: none;
   }
   .space-picker {
-    max-width: 53%;
+    min-width: 0;
+    max-width: 62%;
+    padding-inline: 6px;
   }
+  .space-picker > svg { display: none; }
+  .space-picker select { text-overflow: ellipsis; }
   .ux-top {
     gap: 4px;
   }
