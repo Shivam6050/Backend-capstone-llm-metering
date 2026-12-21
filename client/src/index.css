@@ -339,3 +339,15 @@ body:has(.app-dialog[open]) {
 .app-dialog button:focus-visible, .app-dialog a:focus-visible, #top :focus-visible {
   outline-color: #c7b6ff;
 }
+
+.account-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  padding: .5rem 1rem;
+  background: #fff2d3;
+  color: #503804;
+}
+.account-notice button { min-height: 44px; text-decoration: underline; font-weight: 600; }

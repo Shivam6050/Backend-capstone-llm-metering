@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity as Pulse,
   ArrowDownToLine,
@@ -276,6 +276,8 @@ export function Workspace({
     [loading, setLoading] = useState(true),
     [err, setErr] = useState(''),
     [revision, reload] = useState(0);
+  const menuDialog = useRef<HTMLDialogElement>(null);
+  const [spaceAttempt, retrySpaces] = useState(0);
   const [importNotice, setImportNotice] = useState('');
   const [feed, setFeed] = useState<'combined' | 'imports' | 'runtime'>('combined');
   const [dim, setDim] = useState<Dimension>('actorId'),
@@ -325,7 +327,7 @@ export function Workspace({
           );
       });
     return () => c.abort();
-  }, [user?.id]);
+  }, [user?.id, spaceAttempt]);
   useEffect(() => {
     const c = new AbortController();
     setRows([]);
@@ -400,12 +402,16 @@ export function Workspace({
   const loadingReport = loading || !!err;
   const isReport =
     view === 'Overview' || view === 'Attribution' || view === 'Prompt coach';
-  return (
-    <div className="ux-shell">
-      <a className="ux-skip" href="#usage-main">
-        Skip to content
-      </a>
-      <aside className={'ux-side ' + (mobile ? 'mobile-open' : '')}>
+  useLayoutEffect(() => {
+    if (!mobile || !menuDialog.current) return;
+    const dialog = menuDialog.current;
+    dialog.showModal();
+    const desktop = window.matchMedia('(min-width: 641px)');
+    const onResize = () => { if (desktop.matches) setMobile(false); };
+    desktop.addEventListener('change', onResize);
+    return () => { desktop.removeEventListener('change', onResize); dialog.close(); };
+  }, [mobile]);
+  const navigation = <>
         <div className="ux-brand">
           <img src="/llm-meter.svg" alt="" width="37" height="37" />
           <span>
@@ -417,6 +423,7 @@ export function Workspace({
           {nav.map(({ label, icon: Icon }) => (
             <button
               key={label}
+              title={label}
               aria-current={view === label ? 'page' : undefined}
               onClick={() => go(label)}
             >
@@ -426,19 +433,24 @@ export function Workspace({
           ))}
         </nav>
         <div className="side-bottom">
-          <button onClick={onTools}>
+          <button title="Billing tools" onClick={onTools}>
             <Wallet size={17} /> Billing tools <ArrowRight size={14} />
           </button>
-          <button onClick={user ? onLogout : onAuth}>
+          <button title={user ? 'Sign out' : 'Sign in'} onClick={() => { setMobile(false); if (user) onLogout(); else onAuth(); }}>
             {user ? <LogOut size={17} /> : <LogIn size={17} />}{' '}
             {user ? 'Sign out' : 'Sign in'}
           </button>
         </div>
-      </aside>
+  </>;
+  return (
+    <div className="ux-shell">
+      <a className="ux-skip" href="#usage-main">Skip to content</a>
+      <aside className="ux-side">{navigation}</aside>
       <div className="ux-body">
         <header className="ux-top">
           <button
             aria-label="Toggle navigation"
+            aria-haspopup="dialog"
             aria-expanded={mobile}
             className="mobile-toggle"
             onClick={() => setMobile(!mobile)}
@@ -473,7 +485,15 @@ export function Workspace({
             </select>
           </label>}
         </header>
-        <main id="usage-main" className="ux-main">
+        {mobile && <dialog ref={menuDialog} aria-label="Workspace navigation" className="ux-drawer"
+          onCancel={event => { event.preventDefault(); setMobile(false); }}
+          onClick={event => { if (event.target === event.currentTarget) setMobile(false); }}>
+          <div className="ux-side drawer-panel">
+            <button type="button" className="drawer-close" onClick={() => setMobile(false)}>Close navigation</button>
+            {navigation}
+          </div>
+        </dialog>}
+        <main id="usage-main" className="ux-main" tabIndex={-1}>
           <div className="view-title">
             <div>
               <div className="context-label">
@@ -502,12 +522,7 @@ export function Workspace({
             <p className="notice" role="status">
               {spaceError}{' '}
               <button
-                onClick={() =>
-                  user &&
-                  refreshSpaces('personal-' + user.id).catch((e) =>
-                    setSpaceError(e.message),
-                  )
-                }
+                onClick={() => retrySpaces(n => n + 1)}
               >
                 Retry
               </button>
